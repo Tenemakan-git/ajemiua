@@ -45,7 +45,10 @@ export function Surtitre({
 
 export function Titre({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <h2 className={cn("font-serif text-[clamp(34px,3.8vw,52px)] font-medium leading-[1.08]", className)}>{children}</h2>
+    // leading en dernier : tailwind-merge l'effacerait derrière une taille de texte
+    <h2 className={cn("font-serif font-medium", className ?? "text-[clamp(34px,3.8vw,52px)]", "leading-[1.08]")}>
+      {children}
+    </h2>
   )
 }
 
@@ -128,14 +131,27 @@ export function Photo({
   className,
   sizes = "(min-width: 1024px) 50vw, 100vw",
   priority,
+  position,
 }: {
   src: string
   alt?: string
   className?: string
   sizes?: string
   priority?: boolean
+  /** object-position, quand le cadrage dépend de la photo */
+  position?: string
 }) {
-  return <Image src={src} alt={alt} fill sizes={sizes} priority={priority} className={cn("object-cover", className)} />
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      sizes={sizes}
+      priority={priority}
+      className={cn("object-cover", className)}
+      style={position ? { objectPosition: position } : undefined}
+    />
+  )
 }
 
 /** Les photos du site commencent par /images/ ; les autres viennent de l'API */
