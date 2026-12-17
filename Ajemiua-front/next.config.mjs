@@ -20,6 +20,8 @@ export default withPWA({
   dest: "public",
   disable: isDev && !enablePwaInDev,
   swSrc: "service-worker/sw-src.js",
+  // Les photos du site (4 Mo) ne sont pas téléchargées d'avance sur le téléphone des visiteurs
+  publicExcludes: ["!noprecache/**/*", "!images/*.jpg"],
   manifestTransforms: [
     async (manifestEntries) => {
       const seen = new Set()
