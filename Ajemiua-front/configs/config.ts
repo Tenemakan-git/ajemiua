@@ -1,7 +1,8 @@
 // Configuration de l'API backend
 const DEFAULT_API_HOST = typeof window !== 'undefined' ? window.location.hostname : 'localhost'
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || `https://ajemiua-back-production.up.railway.app`
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
+// En production (Vercel), NEXT_PUBLIC_API_BASE_URL doit pointer vers l'API NestJS hébergée sur Coolify
 
 export const getPushPublicKey = (): string | null => {
   const g = globalThis as unknown as { __PUSH_PUBLIC_KEY__?: string }
