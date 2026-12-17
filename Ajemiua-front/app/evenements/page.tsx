@@ -356,7 +356,7 @@ export default function EvenementsPage() {
         {/* Événements passés */}
         {souvenirs.length > 0 && (
           <section className="px-5 pt-24 sm:px-10 sm:pt-[120px]">
-            <div className="mx-auto flex max-w-[1280px] flex-col gap-8">
+            <div className="mx-auto flex max-w-[1200px] flex-col gap-8">
               <div className="flex flex-wrap items-end justify-between gap-5">
                 <div className="flex max-w-[620px] flex-col gap-3.5">
                   <Surtitre>Ils ont eu lieu</Surtitre>
