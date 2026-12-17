@@ -1,346 +1,364 @@
 "use client"
 
-import { Header } from "@/components/layout/header"
-import { Footer } from "@/components/layout/footer"
-import { DataService } from "@/lib/api/data"
-import type { GalerieMedia } from "@/types"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Image from "next/image"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Eye, Loader2, Play, Share2 } from "lucide-react"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ChevronDown, Image as IconeImage, Play, Search, Video } from "lucide-react"
+import { Footer } from "@/components/layout/footer"
+import { Header } from "@/components/layout/header"
+import { chargerGalerie, sourceMedia } from "@/components/galerie/outils"
+import { Visionneuse } from "@/components/galerie/visionneuse"
+import { Bouton, FilAriane, Message, NoteExemple, Surtitre } from "@/components/site/elements"
+import { useDonnees } from "@/hooks/use-donnees"
 import { useToast } from "@/hooks/use-toast"
+import { dateCourte, dateLongue } from "@/lib/dates"
+import { GALERIE_EXEMPLE } from "@/lib/exemples"
+import { PHOTOS } from "@/lib/site"
+import { cn } from "@/lib/utils"
+import type { GalerieMedia } from "@/types"
+
+type Filtre = "tout" | "photo" | "video"
+type Tri = "recents" | "anciens"
+const PAR_PAGE = 12
+/** Hauteurs variées pour la mosaïque */
+const HAUTEURS = ["h-[300px]", "h-[420px]", "h-[260px]", "h-[380px]", "h-[280px]", "h-[340px]"]
+
+const normaliser = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+
+const nombre = (n: number) => n.toLocaleString("fr-FR")
+
+function Vignette({ media, className, sizes }: { media: GalerieMedia; className?: string; sizes: string }) {
+  const source = sourceMedia(media)
+  if (!source) return null
+  return media.type === "video" ? (
+    <video src={`${source}#t=0.5`} preload="metadata" muted playsInline className={cn("size-full object-cover", className)} />
+  ) : (
+    <Image src={source} alt="" fill sizes={sizes} className={cn("object-cover", className)} />
+  )
+}
 
 export default function GaleriePage() {
+  const { donnees, chargement, erreur, exemple } = useDonnees(chargerGalerie, GALERIE_EXEMPLE)
   const { toast } = useToast()
-  const [galerie, setGalerie] = useState<GalerieMedia[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
 
-  const [mediaTypeFilter, setMediaTypeFilter] = useState<"all" | "photo" | "video">("all")
-  const [mediaQuery, setMediaQuery] = useState("")
-  const [mediaSort, setMediaSort] = useState<"recent" | "old">("recent")
+  const [filtre, setFiltre] = useState<Filtre>("tout")
+  const [tri, setTri] = useState<Tri>("recents")
+  const [recherche, setRecherche] = useState("")
+  const [rechercheOuverte, setRechercheOuverte] = useState(false)
+  const [visibles, setVisibles] = useState(PAR_PAGE)
+  const [ouvert, setOuvert] = useState<number | null>(null)
 
-  const [selectedMedia, setSelectedMedia] = useState<GalerieMedia | null>(null)
-  const [isMediaOpen, setIsMediaOpen] = useState(false)
+  const photos = donnees.filter((m) => m.type === "photo")
+  const videos = donnees.filter((m) => m.type === "video")
 
-  const getMediaShareUrl = (id: number) => {
-    return `${window.location.origin}/galerie#media-${id}`
-  }
+  const liste = useMemo(() => {
+    const q = normaliser(recherche.trim())
+    const res = donnees.filter(
+      (m) =>
+        (filtre === "tout" || m.type === filtre) &&
+        (!q || normaliser([m.titre, m.description].filter(Boolean).join(" ")).includes(q)),
+    )
+    return tri === "recents" ? res : [...res].reverse()
+  }, [donnees, filtre, recherche, tri])
 
-  const copyMediaShareLink = async (item: GalerieMedia) => {
-    try {
-      await navigator.clipboard.writeText(getMediaShareUrl(item.id))
-      toast({ title: "Lien copié", description: "Le lien du média a été copié." })
-    } catch {
-      toast({ title: "Impossible de copier", description: "Copie dans le presse-papiers impossible.", variant: "destructive" })
-    }
-  }
+  useEffect(() => setVisibles(PAR_PAGE), [filtre, recherche, tri])
 
-  const shareMedia = async (item: GalerieMedia) => {
-    const url = getMediaShareUrl(item.id)
-    const title = item.titre || "Galerie"
-    const text = (item.description || "").trim()
-
-    try {
-      if (typeof navigator === "undefined" || !("share" in navigator)) {
-        await copyMediaShareLink(item)
-        return
-      }
-
-      await navigator.share({
-        title,
-        text: text ? [title, text].filter(Boolean).join("\n\n") : title,
-        url,
-      })
-    } catch {
-      // ignore: l'utilisateur peut annuler
-    }
-  }
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setIsLoading(true)
-        setError(null)
-
-        const [galerieMedia] = await Promise.all([DataService.getGalerieMedia()])
-
-        setGalerie(galerieMedia)
-      } catch (e: any) {
-        setError(e?.message || "Erreur lors du chargement de la galerie")
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    fetchData()
+  // La visionneuse parcourt la liste affichée (filtres compris)
+  const [parcours, setParcours] = useState<GalerieMedia[]>([])
+  const ouvrir = useCallback((liste: GalerieMedia[], m: GalerieMedia) => {
+    setParcours(liste)
+    setOuvert(liste.findIndex((x) => x.id === m.id))
   }, [])
 
-  const filteredGalerie = galerie
-    .filter((item) => {
-      const typeOk = mediaTypeFilter === "all" ? true : item.type === mediaTypeFilter
-      const q = mediaQuery.trim().toLowerCase()
-      const queryOk = q.length === 0 ? true : (item.titre || "").toLowerCase().includes(q)
-      return typeOk && queryOk
-    })
-    .sort((a, b) => {
-      const da = a.created_at ? new Date(a.created_at).getTime() : 0
-      const db = b.created_at ? new Date(b.created_at).getTime() : 0
-      return mediaSort === "recent" ? db - da : da - db
-    })
+  // Lien partagé : /galerie#media-12 ouvre directement la photo
+  useEffect(() => {
+    if (chargement) return
+    const depuisAncre = () => {
+      const id = Number(window.location.hash.match(/^#media-(-?\d+)$/)?.[1])
+      const cible = Number.isFinite(id) ? donnees.find((m) => m.id === id) : undefined
+      if (cible) ouvrir(donnees, cible)
+    }
+    depuisAncre()
+    window.addEventListener("hashchange", depuisAncre)
+    return () => window.removeEventListener("hashchange", depuisAncre)
+  }, [chargement, donnees, ouvrir])
+
+  const fermer = () => {
+    setOuvert(null)
+    if (window.location.hash.startsWith("#media-")) history.replaceState(null, "", window.location.pathname)
+  }
+
+  const partager = async (m: GalerieMedia) => {
+    const url = `${window.location.origin}/galerie#media-${m.id}`
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: m.titre || "Galerie AJEMIUA", text: m.description || m.titre, url })
+        return
+      }
+      await navigator.clipboard.writeText(url)
+      toast({ title: "Lien copié", description: "Le lien de la photo est dans le presse-papiers." })
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return
+      toast({ title: "Impossible de partager ce lien", variant: "destructive" })
+    }
+  }
+
+  // Fond du bandeau : les photos de la galerie, ou celles du site en attendant
+  const fond = photos.length >= 6 ? photos.slice(0, 6).map((m) => sourceMedia(m) as string) : [
+    PHOTOS.diplomees,
+    PHOTOS.amphiConference,
+    PHOTOS.freresDuo,
+    PHOTOS.repasSolidarite,
+    PHOTOS.diplomeesScene,
+    PHOTOS.soeursSourires,
+  ]
+
+  const une = photos.slice(0, 4)
+  const premiere = une[0]
+  const autres = photos.length - 3
+
+  const stats = (
+    [
+      [photos.length, photos.length > 1 ? "photos" : "photo"],
+      [videos.length, videos.length > 1 ? "vidéos" : "vidéo"],
+    ] as const
+  )
+    .filter(([n]) => n > 0)
+    .map(([n, libelle]) => [nombre(n), libelle] as const)
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <Header />
+    <div className="flex min-h-screen flex-col bg-white text-encre">
       <main className="flex-1">
-        <section className="py-8 sm:py-12 bg-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-  
-
-            {isLoading ? (
-              <div className="flex justify-center items-center py-16">
-                <Loader2 className="h-8 w-8 animate-spin text-ajemiua-primary" />
+        {/* Bandeau */}
+        <section className="relative overflow-hidden bg-vert-nuit text-white">
+          <div aria-hidden="true" className="absolute inset-0 grid grid-cols-3 gap-1.5 opacity-75 sm:grid-cols-6">
+            {fond.map((src, i) => (
+              <div key={src} className={cn("relative", i > 2 && "max-sm:hidden")}>
+                <Image src={src} alt="" fill sizes="17vw" priority={i < 3} className="object-cover blur-[2px] saturate-[.85]" />
               </div>
-            ) : error ? (
-              <div className="py-10 text-center">
-                <p className="text-amber-800">{error}</p>
-              </div>
-            ) : (
-              <div className="space-y-14">
-                <div>
-                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 sm:gap-6 mb-5 sm:mb-6">
-                    <div>
-                      <h2 className="text-2xl font-semibold text-gray-900">Moments forts</h2>
-                      <p className="text-gray-600 mt-1">Photos et vidéos publiées par l’administration.</p>
-                    </div>
+            ))}
+          </div>
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,48,31,.72)_0%,rgba(8,48,31,.8)_60%,rgba(8,48,31,.92)_100%)]"
+          />
+          <Header variant="transparent" />
+          <div className="relative mx-auto flex max-w-[1280px] flex-col items-center gap-[18px] px-5 pb-16 pt-12 text-center sm:px-10">
+            <FilAriane page="Galerie" clair />
+            <h1 className="font-serif text-[clamp(46px,5.4vw,78px)] font-medium leading-none tracking-[-.02em]">
+              Nos moments <em className="text-bleu-clair">forts</em>
+            </h1>
+            <p className="max-w-[36em] text-lg leading-[1.6] text-menthe sm:text-[19px]">
+              Remises de diplômes, conférences, journées de solidarité et instants de fraternité : la vie de l’association à
+              l’IUA, en photos et en vidéos.
+            </p>
+            {!chargement && donnees.length > 0 && (
+              <dl className="mt-2.5 flex overflow-hidden rounded-[20px] border border-white/15">
+                {stats.map(([valeur, libelle], i) => (
+                  <div key={libelle} className={cn("flex flex-col-reverse gap-0.5 px-[30px] py-4", i > 0 && "border-l border-white/15")}>
+                    <dt className="text-[13px] text-menthe-fonce">{libelle}</dt>
+                    <dd className="font-serif text-[34px] leading-none">{valeur}</dd>
                   </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        </section>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-5">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full">
-                      <div className="inline-flex rounded-md border border-gray-200 bg-white p-1 w-full sm:w-fit">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={mediaTypeFilter === "all" ? "default" : "ghost"}
-                        className={mediaTypeFilter === "all" ? "" : "text-gray-700"}
-                        onClick={() => setMediaTypeFilter("all")}
-                      >
-                        Tous
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={mediaTypeFilter === "photo" ? "default" : "ghost"}
-                        className={mediaTypeFilter === "photo" ? "" : "text-gray-700"}
-                        onClick={() => setMediaTypeFilter("photo")}
-                      >
-                        Photos
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={mediaTypeFilter === "video" ? "default" : "ghost"}
-                        className={mediaTypeFilter === "video" ? "" : "text-gray-700"}
-                        onClick={() => setMediaTypeFilter("video")}
-                      >
-                        Vidéos
-                      </Button>
-                      </div>
+        {/* Filtres */}
+        <div className="sticky top-0 z-20 border-b border-[#E4ECE7] bg-white/95 backdrop-blur-md">
+          <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3.5 px-5 py-4 sm:px-10">
+            <div role="tablist" aria-label="Type de média" className="inline-flex rounded-full bg-[#EEF5F1] p-1">
+              {(
+                [
+                  ["tout", "Tout", null],
+                  ["photo", "Photos", IconeImage],
+                  ["video", "Vidéos", Video],
+                ] as const
+              ).map(([cle, libelle, Icone]) => (
+                <button
+                  key={cle}
+                  type="button"
+                  role="tab"
+                  aria-selected={filtre === cle}
+                  onClick={() => setFiltre(cle)}
+                  className={cn(
+                    "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors",
+                    filtre === cle ? "bg-white font-bold text-vert shadow-[0_2px_6px_rgba(11,74,49,.1)]" : "font-semibold text-[#4A6357]",
+                  )}
+                >
+                  {Icone && <Icone className="size-4" aria-hidden="true" />}
+                  {libelle}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2.5">
+              {rechercheOuverte ? (
+                <label className="flex min-h-11 w-[min(70vw,280px)] items-center gap-2 rounded-full border border-bordure px-4 focus-within:border-bleu-fonce">
+                  <Search className="size-4 flex-none text-discret" aria-hidden="true" />
+                  <span className="sr-only">Rechercher dans la galerie</span>
+                  <input
+                    autoFocus
+                    type="search"
+                    value={recherche}
+                    onChange={(e) => setRecherche(e.target.value)}
+                    onBlur={() => !recherche && setRechercheOuverte(false)}
+                    placeholder="Rechercher…"
+                    className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-discret"
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Rechercher dans la galerie"
+                  onClick={() => setRechercheOuverte(true)}
+                  className="inline-flex size-11 items-center justify-center rounded-full border border-bordure text-vert transition-colors hover:border-vert"
+                >
+                  <Search className="size-[18px]" />
+                </button>
+              )}
+              <label className="relative inline-flex min-h-11 items-center rounded-full border border-bordure text-[15px] text-[#2F4A3D] focus-within:border-bleu-fonce max-sm:hidden">
+                <span className="pl-[18px]">Trier :</span>
+                <select
+                  value={tri}
+                  onChange={(e) => setTri(e.target.value as Tri)}
+                  className="min-h-11 cursor-pointer appearance-none bg-transparent pl-1.5 pr-10 font-bold text-vert outline-none"
+                >
+                  <option value="recents">Plus récents</option>
+                  <option value="anciens">Plus anciens</option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-4 size-4" aria-hidden="true" />
+              </label>
+            </div>
+          </div>
+        </div>
 
-                      <div className="w-full sm:w-52">
-                        <Select value={mediaSort} onValueChange={(v) => setMediaSort(v as "recent" | "old")}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Tri" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="recent">Plus récents</SelectItem>
-                            <SelectItem value="old">Plus anciens</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-
-                    <div className="sm:ml-auto w-full sm:max-w-sm">
-                      <Input
-                        value={mediaQuery}
-                        onChange={(e) => setMediaQuery(e.target.value)}
-                        placeholder="Rechercher par titre..."
-                      />
-                    </div>
-                  </div>
-
-                  {filteredGalerie.length === 0 ? (
-                    <div className="rounded-lg border border-gray-200 bg-gray-50 p-6 text-gray-700">
-                      Aucun média ne correspond à ce filtre.
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-4 lg:gap-5">
-                      {filteredGalerie.map((item) => {
-                        const dateTimeLabel = item.created_at
-                          ? new Date(item.created_at).toLocaleString("fr-FR", {
-                              year: "numeric",
-                              month: "2-digit",
-                              day: "2-digit",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })
-                          : ""
-
-                        const mediaUrl =
-                          item.type === "photo" ? (item.image ? DataService.getMediaUrl(item.image) : null) : item.video
-                            ? DataService.getMediaUrl(item.video)
-                            : null
-
-                        return (
-                          <div
-                            key={item.id}
-                            id={`media-${item.id}`}
-                            className="group overflow-hidden rounded-lg border border-gray-200 bg-white transition-shadow hover:shadow-lg"
-                          >
-                            <button
-                              type="button"
-                              className="relative aspect-square bg-gray-50 w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ajemiua-primary focus-visible:ring-offset-2"
-                              onClick={() => {
-                                setSelectedMedia(item)
-                                setIsMediaOpen(true)
-                              }}
-                              disabled={!mediaUrl}
-                            >
-                              {item.type === "photo" && item.image ? (
-                                <Image
-                                  src={DataService.getMediaUrl(item.image)}
-                                  alt={item.titre}
-                                  fill
-                                  className="object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
-                                  sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                                />
-                              ) : item.type === "video" && item.video ? (
-                                <video
-                                  muted
-                                  playsInline
-                                  preload="metadata"
-                                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                                  src={DataService.getMediaUrl(item.video)}
-                                />
-                              ) : (
-                                <Image
-                                  src="/placeholder.svg"
-                                  alt={item.titre}
-                                  fill
-                                  className="object-contain transition-transform duration-300 group-hover:scale-[1.02]"
-                                  sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                                />
-                              )}
-
-                              <div className="pointer-events-none absolute inset-0">
-                                <div className="absolute inset-0 bg-black/25 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-
-                                <div className="absolute inset-x-0 bottom-0 translate-y-8 opacity-0 transition-all duration-300 ease-out group-hover:translate-y-0 group-hover:opacity-100">
-                                  <div className="pointer-events-auto w-full bg-black/55 backdrop-blur-sm px-3 pb-3 pt-3">
-                                    <div className="flex items-center justify-between gap-3">
-                                      <div className="flex items-center gap-2">
-                                        <Button
-                                          type="button"
-                                          size="icon"
-                                          variant="secondary"
-                                          className="h-10 w-10 rounded-full bg-white/90 hover:bg-white shadow-sm"
-                                          onClick={(e) => {
-                                            e.preventDefault()
-                                            e.stopPropagation()
-                                            setSelectedMedia(item)
-                                            setIsMediaOpen(true)
-                                          }}
-                                          aria-label={item.type === "video" ? "Lire" : "Voir"}
-                                        >
-                                          {item.type === "video" ? <Play className="h-5 w-5 text-gray-900" /> : <Eye className="h-5 w-5 text-gray-900" />}
-                                        </Button>
-
-                                        <Button
-                                          type="button"
-                                          size="icon"
-                                          variant="secondary"
-                                          className="h-10 w-10 rounded-full bg-white/90 hover:bg-white shadow-sm"
-                                          onClick={(e) => {
-                                            e.preventDefault()
-                                            e.stopPropagation()
-                                            void shareMedia(item)
-                                          }}
-                                          aria-label="Partager"
-                                        >
-                                          <Share2 className="h-5 w-5 text-gray-900" />
-                                        </Button>
-                                      </div>
-
-                                      {dateTimeLabel ? (
-                                        <div className="text-[11px] font-medium text-white/90 whitespace-nowrap">{dateTimeLabel}</div>
-                                      ) : null}
-                                    </div>
-
-                                    <div className="mt-2 text-sm font-semibold text-white line-clamp-1">{item.titre}</div>
-                                  </div>
-                                </div>
-                              </div>
-                            </button>
-                          </div>
-                        )
-                      })}
-                    </div>
+        {/* À la une : les dernières photos */}
+        {filtre !== "video" && !recherche && une.length >= 4 && premiere && (
+          <section className="px-5 pb-8 pt-16 sm:px-10 sm:pt-[70px]">
+            <div className="mx-auto flex max-w-[1200px] flex-col gap-[26px]">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex flex-col gap-3">
+                  <Surtitre>À la une</Surtitre>
+                  <h2 className="font-serif text-[36px] font-medium leading-[1.05] text-vert sm:text-[46px]">{premiere.titre}</h2>
+                  {premiere.created_at && (
+                    <span className="text-base text-[#4A6357]">Ajoutée le {dateLongue(premiere.created_at).toLowerCase()}</span>
                   )}
                 </div>
+                <Bouton onClick={() => ouvrir(photos, premiere)}>Voir en grand</Bouton>
+              </div>
+              <div className="grid grid-cols-2 gap-3.5 md:h-[574px] md:grid-cols-[1.5fr_1fr_1fr] md:grid-rows-2">
+                {une.map((m, i) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => ouvrir(photos, m)}
+                    aria-label={i === 3 && autres > 1 ? `Voir les ${autres} autres photos` : `Voir « ${m.titre} »`}
+                    className={cn(
+                      "group relative overflow-hidden",
+                      i === 0 && "col-span-2 h-[300px] rounded-[26px] md:col-span-1 md:row-span-2 md:h-auto",
+                      i === 1 && "h-[260px] rounded-[999px_999px_26px_26px] md:row-span-2 md:h-auto",
+                      i >= 2 && "h-[260px] rounded-[26px] md:h-auto",
+                      i === 2 && "max-md:hidden",
+                    )}
+                  >
+                    <Vignette
+                      media={m}
+                      sizes="(min-width: 768px) 40vw, 50vw"
+                      className={cn(
+                        "transition-transform duration-500 group-hover:scale-[1.03]",
+                        i === 3 && autres > 1 && "scale-[1.06] blur-[3px]",
+                      )}
+                    />
+                    {i === 3 && autres > 1 && (
+                      <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-vert-nuit/55 text-white">
+                        <span className="font-serif text-[54px] leading-none">
+                          {autres}
+                          <span className="text-bleu-clair">+</span>
+                        </span>
+                        <span className="text-sm">autres photos</span>
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Toutes les photos et vidéos */}
+        <section className="px-5 pb-24 pt-14 sm:px-10 sm:pb-[110px] sm:pt-[60px]">
+          <div className="mx-auto flex max-w-[1200px] flex-col gap-[26px]">
+            <div className="flex flex-col gap-3">
+              <Surtitre>Récemment ajoutées</Surtitre>
+              <h2 className="font-serif text-[36px] font-medium leading-[1.05] text-vert sm:text-[44px]">
+                Toutes les photos et vidéos
+              </h2>
+            </div>
+
+            {chargement ? (
+              <Message>Chargement de la galerie…</Message>
+            ) : erreur ? (
+              <Message>La galerie n’a pas pu être chargée. Réessayez dans un instant.</Message>
+            ) : liste.length === 0 ? (
+              <Message>
+                {recherche
+                  ? "Aucune photo ne correspond à votre recherche."
+                  : filtre === "video"
+                    ? "Aucune vidéo pour le moment."
+                    : "Les premières photos arrivent bientôt."}
+              </Message>
+            ) : (
+              <ul className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
+                {liste.slice(0, visibles).map((m, i) => (
+                  <li key={m.id} id={`media-${m.id}`} className="mb-4 break-inside-avoid">
+                    <button
+                      type="button"
+                      onClick={() => ouvrir(liste, m)}
+                      className={cn(
+                        "group relative block w-full overflow-hidden rounded-[22px] bg-vert text-left text-white",
+                        HAUTEURS[i % HAUTEURS.length],
+                      )}
+                    >
+                      <Vignette
+                        media={m}
+                        sizes="(min-width: 1280px) 300px, (min-width: 640px) 50vw, 100vw"
+                        className="transition-transform duration-500 group-hover:scale-[1.04]"
+                      />
+                      {m.type === "video" && (
+                        <span className="absolute left-1/2 top-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-vert">
+                          <Play className="ml-0.5 size-6 fill-current" aria-hidden="true" />
+                        </span>
+                      )}
+                      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-[linear-gradient(180deg,rgba(8,48,31,0),rgba(8,48,31,.92)_60%)] px-[18px] pb-4 pt-10">
+                        <span className="text-xs font-bold uppercase tracking-[.1em] opacity-85">
+                          {m.type === "video" ? "Vidéo" : "Photo"}
+                        </span>
+                        <span className="line-clamp-2 font-serif text-[19px] leading-[1.2]">{m.titre}</span>
+                        {m.created_at && <span className="text-[13px] text-menthe">{dateCourte(m.created_at)}</span>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {liste.length > visibles && (
+              <div className="mt-1.5 flex justify-center">
+                <Bouton variante="contour" className="min-h-[54px] px-[30px]" onClick={() => setVisibles((v) => v + PAR_PAGE)}>
+                  Charger plus de photos
+                </Bouton>
               </div>
             )}
+            <NoteExemple visible={exemple} />
           </div>
         </section>
       </main>
       <Footer />
 
-      <Dialog
-        open={isMediaOpen}
-        onOpenChange={(open) => {
-          setIsMediaOpen(open)
-          if (!open) setSelectedMedia(null)
-        }}
-      >
-        <DialogContent className="w-[calc(100vw-2rem)] sm:w-full sm:max-w-5xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
-          <DialogHeader>
-            <DialogTitle>{selectedMedia?.titre ?? "Média"}</DialogTitle>
-          </DialogHeader>
-          {selectedMedia && (
-            <div className="space-y-4">
-              {selectedMedia.type === "photo" && selectedMedia.image ? (
-                <div className="relative w-full aspect-video sm:aspect-auto sm:h-[70vh] bg-gray-50 rounded overflow-hidden">
-                  <Image
-                    src={DataService.getMediaUrl(selectedMedia.image)}
-                    alt={selectedMedia.titre}
-                    fill
-                    className="object-contain"
-                    sizes="(min-width: 1024px) 896px, 100vw"
-                  />
-                </div>
-              ) : selectedMedia.type === "video" && selectedMedia.video ? (
-                <div className="w-full bg-gray-50 rounded overflow-hidden">
-                  <video
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="w-full max-h-[70vh] object-contain bg-black"
-                    src={DataService.getMediaUrl(selectedMedia.video)}
-                  />
-                </div>
-              ) : null}
-
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setIsMediaOpen(false)}>
-                  Fermer
-                </Button>
-              </DialogFooter>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <Visionneuse medias={parcours} index={ouvert} onChanger={setOuvert} onFermer={fermer} onPartager={partager} />
     </div>
   )
 }
