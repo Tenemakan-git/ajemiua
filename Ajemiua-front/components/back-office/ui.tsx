@@ -485,7 +485,7 @@ export function Tableau<T>({
 }) {
   if (lignes.length === 0 && vide) return <>{vide}</>
   return (
-    <div className={cn("overflow-x-auto rounded-[22px] border border-trait bg-white", className)}>
+    <div className={cn("relative overflow-x-auto rounded-[22px] border border-trait bg-white", className)}>
       <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: largeurMin }}>
         <thead>
           <tr>

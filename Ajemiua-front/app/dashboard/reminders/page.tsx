@@ -1,456 +1,358 @@
 "use client"
 
-import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
-import { useState, useEffect } from "react"
-import { Plus, Edit2, Trash2, Loader2 } from "lucide-react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
-import { Label } from "@/components/ui/label"
-import { useForm } from "react-hook-form"
-import { DataService } from "@/lib/api/data"
-import { useToast } from "@/hooks/use-toast"
-import { useAuth } from "@/contexts/AuthContext"
+import { ChoixSegmente } from "@/components/back-office/choix-segmente"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { MessageSquareQuote, Plus, SearchX } from "lucide-react"
+import { ConfirmationSuppression, DeclencheurNouveau, useActionContenu, useSuppression } from "@/components/back-office/contenus/actions"
+import {
+  CarteEditeur,
+  ElementListe,
+  EtatListe,
+  PageContenus,
+  VideCompact,
+} from "@/components/back-office/contenus/mise-en-page"
+import { Bouton, Carte, Champ, CLASSE_ZONE_TEXTE, CLASSE_SAISIE, Onglets, Recherche, Vide } from "@/components/back-office/ui"
+import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
+import { DataService } from "@/lib/api/data"
+import { cn } from "@/lib/utils"
 import type { RappelIslamique } from "@/types"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 
-interface RappelFormData {
-  contenu_arabe?: string
-  traduction?: string
-  type: string
-  rapporter_par?: string
-  source?: string
+const VERSET = "Verset Coranique"
+const HADITH = "Hadith"
+const DOUA = "Doua"
+const TYPES = [
+  { valeur: VERSET, label: "Verset coranique", court: "Verset" },
+  { valeur: HADITH, label: "Hadith", court: "Hadith" },
+  { valeur: DOUA, label: "Doua", court: "Doua" },
+]
+type Filtre = "tous" | typeof VERSET | typeof HADITH | typeof DOUA
+
+const nomCourt = (type: string) => TYPES.find((t) => t.valeur === type)?.court ?? type
+
+/** Référence telle que l'accueil du site l'affiche */
+function reference(type: string, rapporte?: string | null, source?: string | null): string {
+  if (type === HADITH) return rapporte ? `Rapporté par ${rapporte}` : ""
+  return source || ""
 }
 
-export default function RemindersPage() {
-  const { user } = useAuth()
-  const isAdmin = user?.is_admin ?? false
-  const permissions = usePermissions()
-  const canRead = isAdmin || (!permissions.isLoading && permissions.can("reminders:read"))
-  const canCreate = isAdmin || (!permissions.isLoading && permissions.can("reminders:create"))
-  const canUpdate = isAdmin || (!permissions.isLoading && permissions.can("reminders:update"))
-  const canDelete = isAdmin || (!permissions.isLoading && permissions.can("reminders:delete"))
+interface Formulaire {
+  type: string
+  arabe: string
+  traduction: string
+  rapporte: string
+  source: string
+}
 
-  const [reminders, setReminders] = useState<RappelIslamique[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isDialogOpen, setIsDialogOpen] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [editingReminder, setEditingReminder] = useState<RappelIslamique | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<RappelIslamique | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
-  const { toast } = useToast()
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<RappelFormData>()
-  const selectedType = watch('type')
-  const truncateText = (value: string | undefined, max = 50) => {
-    const v = value || ''
-    return v.length > max ? `${v.substring(0, max)}...` : v
-  }
-  const formatDate = (value?: string) => {
-    if (!value) return '-'
-    const d = new Date(value)
-    if (Number.isNaN(d.getTime())) return '-'
-    return d.toLocaleDateString('fr-FR')
-  }
-  const sortedReminders = [...reminders].sort((a, b) => {
-    const aTime = a.created_at ? new Date(a.created_at).getTime() : 0
-    const bTime = b.created_at ? new Date(b.created_at).getTime() : 0
-    if (aTime !== bTime) return bTime - aTime
-    return b.id - a.id
-  })
-  
+const vierge = (): Formulaire => ({ type: VERSET, arabe: "", traduction: "", rapporte: "", source: "" })
+const depuis = (r: RappelIslamique): Formulaire => ({
+  type: r.type || VERSET,
+  arabe: r.contenu_arabe ?? "",
+  traduction: r.traduction ?? "",
+  rapporte: r.rapporter_par ?? "",
+  source: r.source ?? "",
+})
+
+/* ------------------------------------------------------------------ aperçu */
+
+function ApercuRappel({ f }: { f: Formulaire }) {
+  const ref = reference(f.type, f.rapporte.trim(), f.source.trim())
+  const vide = !f.arabe.trim() && !f.traduction.trim()
+  return (
+    <section aria-label="Aperçu sur le site" className="flex min-w-0 flex-[1_1_300px] flex-col gap-3">
+      <span className="text-[13px] font-bold uppercase tracking-[.08em] text-gris">Aperçu sur le site</span>
+      <div className="flex flex-col gap-3.5 rounded-[14px] bg-[linear-gradient(180deg,#8A5A2B,#6E4520)] px-7 py-8 text-center text-[#FBF3E4] shadow-[inset_0_0_0_6px_#5A381A,0_24px_40px_rgba(60,35,10,.28)]">
+        {vide ? (
+          <span className="font-serif text-lg italic text-[#F1D9A8]">Le texte du rappel s&apos;affichera ici.</span>
+        ) : (
+          <>
+            {f.arabe.trim() && (
+              <span dir="rtl" lang="ar" className="font-arabic text-[26px] leading-[1.8]">
+                {f.arabe.trim()}
+              </span>
+            )}
+            {f.traduction.trim() && (
+              <span className="font-serif text-lg italic leading-normal">« {f.traduction.trim()} »</span>
+            )}
+          </>
+        )}
+        {ref && <span className="text-xs font-bold uppercase tracking-[.12em] text-[#F1D9A8]">{ref}</span>}
+      </div>
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ éditeur */
+
+function EditeurRappel({
+  rappel,
+  cle,
+  onEnregistre,
+  onSupprimer,
+}: {
+  rappel: RappelIslamique | null
+  cle: number
+  onEnregistre: (r: RappelIslamique) => void
+  onSupprimer: (r: RappelIslamique) => void
+}) {
+  const { can } = usePermissions()
+  const { enCours, executer } = useActionContenu()
+  const [f, setF] = useState<Formulaire>(vierge)
+  const [erreurs, setErreurs] = useState<Partial<Record<keyof Formulaire, string>>>({})
+
   useEffect(() => {
-    if (permissions.isLoading) return
-    if (!canRead) {
-      setIsLoading(false)
-      return
-    }
-    fetchReminders()
+    setF(rappel ? depuis(rappel) : vierge())
+    setErreurs({})
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissions.isLoading, canRead])
+  }, [rappel?.id, cle])
 
-  useEffect(() => {
-    // no-op
-  }, [])
+  const edition = !!rappel
+  const modifiable = edition ? can("reminders:update") : can("reminders:create")
+  const maj = <K extends keyof Formulaire>(k: K, v: Formulaire[K]) => setF((p) => ({ ...p, [k]: v }))
+  const types = TYPES.some((t) => t.valeur === f.type) ? TYPES : [...TYPES, { valeur: f.type, label: f.type, court: f.type }]
+  const hadith = f.type === HADITH
 
-  const fetchReminders = async () => {
-    try {
-      setIsLoading(true)
-      const data = await DataService.getRappelsIslamiques()
-      setReminders(data)
-    } catch (error: any) {
-      toast({
-        title: "Erreur",
-        description: error.message || "Erreur lors du chargement des rappels",
-        variant: "destructive",
-      })
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  const enregistrer = async () => {
+    if (!modifiable) return
+    const e: typeof erreurs = {}
+    if (!f.arabe.trim()) e.arabe = "Le texte arabe est requis."
+    if (hadith && !f.rapporte.trim()) e.rapporte = "Indique le rapporteur."
+    if (hadith && f.rapporte.trim().length > 50) e.rapporte = "50 caractères maximum."
+    if (f.type === VERSET && !f.source.trim()) e.source = "Indique la sourate et le verset."
+    if (!hadith && f.source.trim().length > 100) e.source = "100 caractères maximum."
+    setErreurs(e)
+    if (Object.keys(e).length) return
 
-  const onSubmit = async (data: RappelFormData) => {
-    if (!editingReminder && !canCreate) return
-    if (editingReminder && !canUpdate) return
-    try {
-      setIsSubmitting(true)
-      const formData = new FormData()
-      formData.append("contenu_arabe", data.contenu_arabe || '')
-      formData.append('traduction', data.traduction || '')
-      formData.append("type", data.type)
-      formData.append('rapporter_par', data.type === 'Hadith' ? (data.rapporter_par || '') : '')
-      formData.append('source', data.type === 'Verset Coranique' ? (data.source || '') : '')
-
-      if (editingReminder) {
-        await DataService.updateRappelIslamique(editingReminder.id, formData)
-      } else {
-        await DataService.createRappelIslamique(formData)
-      }
-      toast({
-        title: "Succès",
-        description: editingReminder ? "Rappel modifié avec succès" : "Rappel créé avec succès",
-      })
-      setIsDialogOpen(false)
-      setEditingReminder(null)
-      reset()
-      fetchReminders()
-    } catch (error: any) {
-      toast({
-        title: "Erreur",
-        description:
-          error.message ||
-          (editingReminder ? "Erreur lors de la modification du rappel" : "Erreur lors de la création du rappel"),
-        variant: "destructive",
-      })
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  const openCreateDialog = () => {
-    if (!canCreate) return
-    setEditingReminder(null)
-    reset()
-    setIsDialogOpen(true)
-  }
-
-  const openEditDialog = (reminder: RappelIslamique) => {
-    if (!canUpdate) return
-    setEditingReminder(reminder)
-    setValue('type', reminder.type)
-    setValue('contenu_arabe', reminder.contenu_arabe || '')
-    setValue('traduction', reminder.traduction || '')
-    setValue('rapporter_par', reminder.rapporter_par || '')
-    setValue('source', reminder.source || '')
-    setIsDialogOpen(true)
-  }
-
-  const handleDelete = async (reminder: RappelIslamique) => {
-    if (!canDelete) return
-    setDeleteTarget(reminder)
-  }
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return
-
-    try {
-      setIsDeleting(true)
-      await DataService.deleteRappelIslamique(deleteTarget.id)
-      toast({
-        title: 'Succès',
-        description: 'Rappel supprimé avec succès',
-      })
-      setDeleteTarget(null)
-      fetchReminders()
-    } catch (error: any) {
-      toast({
-        title: 'Erreur',
-        description: error.message || 'Erreur lors de la suppression du rappel',
-        variant: 'destructive',
-      })
-    } finally {
-      setIsDeleting(false)
-    }
-  }
-
-  if (permissions.isLoading) {
-    return (
-      <DashboardLayout>
-        <div className="p-4 md:p-6 lg:p-8">
-          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-gray-700">Chargement des permissions...</div>
-        </div>
-      </DashboardLayout>
+    const fd = new FormData()
+    fd.append("type", f.type)
+    fd.append("contenu_arabe", f.arabe.trim())
+    fd.append("traduction", f.traduction.trim())
+    fd.append("rapporter_par", hadith ? f.rapporte.trim() : "")
+    fd.append("source", hadith ? "" : f.source.trim())
+    const r = await executer(
+      () => (rappel ? DataService.updateRappelIslamique(rappel.id, fd) : DataService.createRappelIslamique(fd)),
+      edition ? "Rappel enregistré" : "Rappel publié",
     )
+    if (r.ok) onEnregistre(r.valeur)
   }
 
-  if (!canRead) {
+  if (!edition && !can("reminders:create")) {
     return (
-      <DashboardLayout>
-        <div className="p-4 md:p-6 lg:p-8">
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">Accès refusé.</div>
-        </div>
-      </DashboardLayout>
+      <Vide
+        icone={MessageSquareQuote}
+        titre="Choisis un rappel"
+        texte="Sélectionne un rappel dans la liste pour le consulter."
+        className="flex-[999_1_520px]"
+      />
     )
   }
 
   return (
-    <DashboardLayout>
-      <div className="p-4 md:p-6 lg:p-8">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 md:mb-8">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-ajemiua-primary">Rappels</h1>
-            <p className="text-ajemiua-muted-foreground text-sm md:text-base">
-              {isAdmin ? "Gérez les rappels islamiques" : "Consultez les rappels islamiques"}
-            </p>
-          </div>
-          {canCreate && (
-            <Button
-              onClick={openCreateDialog}
-              className="bg-ajemiua-primary text-ajemiua-primary-foreground hover:bg-ajemiua-accent"
-            >
-              <Plus className="w-5 h-5" />
-              <span className="hidden sm:inline">Ajouter un rappel</span>
-              <span className="sm:hidden">Ajouter</span>
-            </Button>
+    <>
+      <CarteEditeur
+        titre={edition ? "Modifier le rappel" : "Nouveau rappel"}
+        cle={`${rappel?.id ?? "nouveau"}-${cle}`}
+        className="flex-[999_1_520px]"
+        lectureSeule={!modifiable}
+        onSubmit={enregistrer}
+        pied={
+          <>
+            {rappel && can("reminders:delete") && (
+              <Bouton
+                variante="discret"
+                taille="sm"
+                className="text-[#9A2D1F] hover:border-[#9A2D1F]"
+                onClick={() => onSupprimer(rappel)}
+                disabled={enCours}
+              >
+                Supprimer
+              </Bouton>
+            )}
+            {modifiable && (
+              <Bouton type="submit" taille="sm" disabled={enCours}>
+                {enCours ? "Envoi…" : edition ? "Enregistrer" : "Publier"}
+              </Bouton>
+            )}
+          </>
+        }
+      >
+        <Champ label="Texte arabe" requis erreur={erreurs.arabe}>
+          {(id) => (
+            <textarea
+              id={id}
+              dir="rtl"
+              lang="ar"
+              className={cn(CLASSE_ZONE_TEXTE, "min-h-[90px] font-arabic text-[26px] leading-[1.8]")}
+              value={f.arabe}
+              onChange={(e) => maj("arabe", e.target.value)}
+            />
           )}
-        </div>
-
-        {isLoading ? (
-          <div className="flex justify-center items-center p-8">
-            <Loader2 className="h-8 w-8 animate-spin text-ajemiua-primary" />
-          </div>
-        ) : (
-          <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden">
-            <div className="overflow-x-auto overflow-y-auto max-h-[70vh]">
-            <table className="w-full min-w-[900px] table-auto">
-              <thead className="bg-ajemiua-muted border-b border-gray-200 sticky top-0 z-10">
-                <tr>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary whitespace-nowrap">Type</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Contenu Arabe</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Traduction</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Référence</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary whitespace-nowrap">Date</th>
-                  {(canUpdate || canDelete) && (
-                    <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary whitespace-nowrap">Actions</th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {sortedReminders.length === 0 ? (
-                  <tr>
-                    <td colSpan={(canUpdate || canDelete) ? 6 : 5} className="px-4 md:px-6 py-8 text-center text-gray-500">
-                      Aucun rappel trouvé
-                    </td>
-                  </tr>
-                ) : (
-                  sortedReminders.map((reminder, idx) => (
-                    <tr key={reminder.id} className={idx % 2 === 0 ? "bg-white hover:bg-gray-50" : "bg-gray-50/60 hover:bg-gray-100/60"}>
-                      
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm align-middle">
-                        <span className="inline-flex items-center rounded-full border border-ajemiua-muted bg-ajemiua-muted px-2 py-0.5 text-xs font-medium text-ajemiua-primary">
-                          {reminder.type}
-                        </span>
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-900 text-left align-middle" dir="rtl">
-                        <span className="block truncate" title={reminder.contenu_arabe || ''}>
-                        {truncateText(reminder.contenu_arabe, 90) || '-'}
-                        </span>
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600 align-middle">
-                        <span className="block truncate" title={reminder.traduction || ''}>
-                        {truncateText(reminder.traduction, 110) || '-'}
-                        </span>
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600 align-middle">
-                        {(() => {
-                          const ref = reminder.type === 'Hadith'
-                            ? (reminder.rapporter_par || '-')
-                            : reminder.type === 'Verset Coranique'
-                              ? (reminder.source || '-')
-                              : '-'
-                          return (
-                            <span className="block truncate" title={ref === '-' ? '' : ref}>
-                              {ref}
-                            </span>
-                          )
-                        })()}
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600 whitespace-nowrap align-middle">
-                        {formatDate(reminder.created_at)}
-                      </td>
-                      {(canUpdate || canDelete) && (
-                        <td className="px-4 md:px-6 py-4 text-xs md:text-sm align-middle">
-                          <div className="flex items-center gap-3">
-                            {canUpdate && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => openEditDialog(reminder)}
-                                disabled={!canUpdate}
-                              >
-                                <Edit2 className="w-4 h-4" />
-                                Modifier
-                              </Button>
-                            )}
-                            {canDelete && (
-                              <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => handleDelete(reminder)}
-                                disabled={!canDelete}
-                              >
-                                Supprimer
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-            </div>
-          </div>
-        )}
-
-        {(canCreate || canUpdate) && (
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{editingReminder ? 'Modifier un rappel islamique' : 'Ajouter un rappel islamique'}</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-
-              <div className="space-y-2">
-                <Label htmlFor="type">Type *</Label>
-                <select
-                  id="type"
-                  {...register("type", { required: "Le type est requis" })}
-                  className="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:bg-input/30 flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-                  defaultValue=""
-                >
-                  <option value="" disabled>
-                    Sélectionner un type
-                  </option>
-                  <option value="Hadith">Hadith</option>
-                  <option value="Verset Coranique">Verset Coranique</option>
-                  <option value="Doua">Doua</option>
-                </select>
-                {errors.type && <p className="text-sm text-amber-700">{errors.type.message}</p>}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="contenu_arabe">Contenu Arabe *</Label>
-                <Input
-                  id="contenu_arabe"
-                  {...register("contenu_arabe", { required: "Le contenu arabe est requis" })}
-                  placeholder="Contenu Arabe"
-                />
-                {errors.contenu_arabe && (
-                  <p className="text-sm text-amber-700">{errors.contenu_arabe.message}</p>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="traduction">Traduction ou explication</Label>
-                <Textarea
-                  id="traduction"
-                  {...register("traduction")}
-                  placeholder="Traduction ou explication"
-                  rows={6}
-                />
-                {errors.traduction && (
-                  <p className="text-sm text-amber-700">{errors.traduction.message as string}</p>
-                )}
-              </div>
-
-
-              {selectedType === 'Hadith' && (
-                <div className="space-y-2">
-                  <Label htmlFor="rapporter_par">Rapporter par *:</Label>
-                  <Input
-                    id="rapporter_par"
-                    {...register('rapporter_par', {
-                      validate: (value) =>
-                        selectedType !== 'Hadith' || !!value || 'Le rapporteur est requis',
-                    })}
-                    placeholder="ex: Abu Hurayra (RA)"
-                  />
-                  {errors.rapporter_par && (
-                    <p className="text-sm text-amber-700">
-                      {errors.rapporter_par.message as string}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {selectedType === 'Verset Coranique' && (
-                <div className="space-y-2">
-                  <Label htmlFor="source">Source: *</Label>
-                  <Input
-                    id="source"
-                    {...register('source', {
-                      validate: (value) =>
-                        selectedType !== 'Verset Coranique' || !!value || 'La source est requise',
-                    })}
-                    placeholder="ex: Sourate Al-Baqara, 2:255"
-                  />
-                  {errors.source && (
-                    <p className="text-sm text-amber-700">
-                      {errors.source.message as string}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setIsDialogOpen(false)
-                    setEditingReminder(null)
-                    reset()
-                  }}
-                >
-                  Annuler
-                </Button>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      {editingReminder ? 'Modification...' : 'Création...'}
-                    </>
-                  ) : (
-                    editingReminder ? 'Modifier' : 'Créer'
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-        )}
-        
-        <ConfirmDialog
-          open={!!deleteTarget}
-          onOpenChange={(open) => {
-            if (!open) setDeleteTarget(null)
-          }}
-          title="Supprimer"
-          description="Voulez-vous vraiment supprimer ce rappel ?"
-          cancelText="Annuler"
-          confirmText="Supprimer"
-          confirmVariant="default"
-          confirmClassName="bg-ajemiua-primary hover:bg-ajemiua-accent"
-          isLoading={isDeleting}
-          onConfirm={confirmDelete}
+        </Champ>
+        <Champ label="Traduction ou explication">
+          {(id) => (
+            <textarea
+              id={id}
+              className={cn(CLASSE_ZONE_TEXTE, "min-h-[90px]")}
+              value={f.traduction}
+              onChange={(e) => maj("traduction", e.target.value)}
+            />
+          )}
+        </Champ>
+        <ChoixSegmente
+          legende="Type"
+          valeur={f.type}
+          onChange={(v) => maj("type", v)}
+          options={types.map(({ valeur, label }) => ({ valeur, label }))}
         />
-        
+        {hadith ? (
+          <Champ label="Rapporté par" requis erreur={erreurs.rapporte} aide="Par exemple : Al-Bukhari et Muslim">
+            {(id) => <input id={id} className={CLASSE_SAISIE} value={f.rapporte} onChange={(e) => maj("rapporte", e.target.value)} />}
+          </Champ>
+        ) : (
+          <Champ
+            label="Source"
+            requis={f.type === VERSET}
+            erreur={erreurs.source}
+            aide={f.type === VERSET ? "Par exemple : Sourate Al-Kahf (18), verset 10" : undefined}
+          >
+            {(id) => <input id={id} className={CLASSE_SAISIE} value={f.source} onChange={(e) => maj("source", e.target.value)} />}
+          </Champ>
+        )}
+        {!edition && (
+          <p className="text-[13px] text-gris">À la publication, les membres qui ont activé les notifications sont prévenus.</p>
+        )}
+      </CarteEditeur>
+      <ApercuRappel f={f} />
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ page */
+
+export default function PageRappels() {
+  const { can } = usePermissions()
+  const lecture = can("reminders:read")
+  const { donnees, chargement, erreur, recharger } = useChargement<RappelIslamique[]>(
+    () => (lecture ? DataService.getRappelsIslamiques() : Promise.resolve([])),
+    [],
+    [lecture],
+  )
+  const [filtre, setFiltre] = useState<Filtre>("tous")
+  const [recherche, setRecherche] = useState("")
+  const [selectionId, setSelectionId] = useState<number | null>(null)
+  const [demande, setDemande] = useState(0)
+
+  const selection = donnees.find((r) => r.id === selectionId) ?? null
+  const ouvrir = useCallback((id: number | null) => {
+    setSelectionId(id)
+    setDemande((d) => d + 1)
+  }, [])
+  const nouveau = useCallback(() => ouvrir(null), [ouvrir])
+
+  const tries = useMemo(
+    () => [...donnees].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "") || b.id - a.id),
+    [donnees],
+  )
+  const compte = (t: string) => tries.filter((r) => r.type === t).length
+  const q = recherche.trim().toLowerCase()
+  const visibles = tries
+    .filter((r) => filtre === "tous" || r.type === filtre)
+    .filter((r) => !q || `${r.traduction ?? ""} ${r.contenu_arabe ?? ""} ${r.source ?? ""} ${r.rapporter_par ?? ""}`.toLowerCase().includes(q))
+
+  const suppression = useSuppression<RappelIslamique>({
+    supprimer: (cibles) => Promise.all(cibles.map((r) => DataService.deleteRappelIslamique(r.id))),
+    succes: () => "Rappel supprimé",
+    apres: () => {
+      setSelectionId(null)
+      recharger()
+    },
+  })
+
+  return (
+    <PageContenus
+      codeLecture="reminders:read"
+      titre="Rappels"
+      sousTitre="L'accueil du site affiche chaque jour un rappel différent, à tour de rôle parmi ceux de cette liste."
+      actions={
+        can("reminders:create") && (
+          <Bouton taille="sm" onClick={nouveau}>
+            <Plus className="size-[17px]" strokeWidth={2} aria-hidden="true" />
+            Nouveau rappel
+          </Bouton>
+        )
+      }
+    >
+      {can("reminders:create") && <DeclencheurNouveau onDeclencher={nouveau} />}
+
+      <div className="flex flex-wrap items-start gap-5">
+        <Carte className="flex flex-[1_1_360px] flex-col gap-3 p-4 sm:p-5">
+          <Onglets<Filtre>
+            label="Filtrer les rappels"
+            actif={filtre}
+            onChange={setFiltre}
+            onglets={[
+              { cle: "tous", label: "Tous", nombre: tries.length },
+              { cle: VERSET, label: "Versets", nombre: compte(VERSET) },
+              { cle: HADITH, label: "Hadiths", nombre: compte(HADITH) },
+              { cle: DOUA, label: "Douas", nombre: compte(DOUA) },
+            ]}
+          />
+          <Recherche valeur={recherche} onChange={setRecherche} placeholder="Rechercher un rappel" />
+          <EtatListe
+            chargement={chargement}
+            erreur={erreur}
+            onReessayer={recharger}
+            estVide={visibles.length === 0}
+            vide={
+              <VideCompact icone={q ? SearchX : MessageSquareQuote}>
+                {q ? "Aucun rappel ne correspond à ta recherche." : "Aucun rappel pour le moment."}
+              </VideCompact>
+            }
+          >
+            <ul className="flex flex-col gap-1">
+              {visibles.map((r) => {
+                const ref = reference(r.type, r.rapporter_par, r.source)
+                return (
+                  <ElementListe
+                    key={r.id}
+                    actif={r.id === selectionId}
+                    onClick={() => ouvrir(r.id)}
+                    debut={<span className="w-16 flex-none text-[13px] font-bold text-surtitre">{nomCourt(r.type)}</span>}
+                    titre={
+                      r.traduction?.trim() ? (
+                        r.traduction
+                      ) : (
+                        <span dir="rtl" lang="ar" className="block font-arabic text-lg font-normal">
+                          {r.contenu_arabe}
+                        </span>
+                      )
+                    }
+                    meta={ref ? <span>{ref}</span> : undefined}
+                  />
+                )
+              })}
+            </ul>
+          </EtatListe>
+        </Carte>
+
+        <div className="flex min-w-0 flex-[999_1_560px] flex-wrap items-start gap-5">
+          <EditeurRappel
+            rappel={selection}
+            cle={demande}
+            onSupprimer={suppression.demander}
+            onEnregistre={(r) => {
+              setSelectionId(r.id)
+              recharger()
+            }}
+          />
+        </div>
       </div>
-    </DashboardLayout>
+
+      <ConfirmationSuppression
+        {...suppression.proprietes}
+        titre="Supprimer ce rappel ?"
+        description="Le rappel sera supprimé définitivement et ne s'affichera plus sur l'accueil."
+      />
+    </PageContenus>
   )
 }

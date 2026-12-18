@@ -97,6 +97,44 @@ export class DataService {
     return (await response.json()) as RessourceIslamique
   }
 
+  /**
+   * Bureau : tous les médias de la galerie, masqués compris (requête authentifiée, galerie:read)
+   */
+  static async getGalerieMediaBureau(): Promise<GalerieMedia[]> {
+    const response = await authFetch(getApiUrl(API_ENDPOINTS.GALERIE), {
+      method: "GET",
+      headers: getAuthHeaders(),
+    })
+    if (!response.ok) throw new Error("Erreur lors du chargement de la galerie")
+    const data = await response.json()
+    return Array.isArray(data) ? data : data.results || []
+  }
+
+  /**
+   * Bureau : toutes les ressources, brouillons et archivées comprises (requête authentifiée, resources:read)
+   */
+  static async getRessourcesIslamiquesBureau(): Promise<RessourceIslamique[]> {
+    const response = await authFetch(getApiUrl(API_ENDPOINTS.RESSOURCE_ISLAMIQUE), {
+      method: "GET",
+      headers: getAuthHeaders(),
+    })
+    if (!response.ok) throw new Error("Erreur lors de la récupération des ressources islamiques")
+    const data = await response.json()
+    return Array.isArray(data) ? data : data.results || []
+  }
+
+  /**
+   * Bureau : détail d'une ressource avec ses fichiers, même non publiée (requête authentifiée)
+   */
+  static async getRessourceIslamiqueBureau(id: number): Promise<RessourceIslamique> {
+    const response = await authFetch(getApiUrl(`${API_ENDPOINTS.RESSOURCE_ISLAMIQUE}${id}/`), {
+      method: "GET",
+      headers: getAuthHeaders(),
+    })
+    if (!response.ok) throw new Error("Erreur lors de la récupération de la ressource islamique")
+    return (await response.json()) as RessourceIslamique
+  }
+
   static async getRoles(): Promise<Role[]> {
     const response = await authFetch(getApiUrl(API_ENDPOINTS.ROLES), {
       method: "GET",
@@ -306,6 +344,18 @@ export class DataService {
 
     const data = await response.json()
     return Array.isArray(data) ? data : data.results || []
+  }
+
+  /** Supprime une inscription — permission events:delete */
+  static async deleteInscriptionEvenement(id: number): Promise<void> {
+    const response = await authFetch(getApiUrl(`${API_ENDPOINTS.INSCRIPTIONS_EVENEMENT}${id}/`), {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    })
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: "Erreur lors de la suppression de l'inscription" }))
+      throw new Error(error.detail || error.message || "Erreur lors de la suppression de l'inscription")
+    }
   }
 
   static async getMyInscriptionsEvenement(): Promise<InscriptionEvenement[]> {

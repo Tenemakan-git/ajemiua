@@ -1,398 +1,316 @@
 "use client"
 
-import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
-import { API_ENDPOINTS, getApiUrl, getAuthHeaders } from "@/configs/config"
-import { authFetch } from "@/lib/api/auth-fetch"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { useToast } from "@/hooks/use-toast"
-import { useAuth } from "@/contexts/AuthContext"
-import type { Role } from "@/types"
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { Lock, ShieldCheck } from "lucide-react"
+import { PageBureau } from "@/components/back-office/coque-bureau"
+import { FormulaireRole } from "@/components/back-office/roles/formulaire-role"
+import { ListeRoles, nomRole } from "@/components/back-office/roles/liste-roles"
+import { MatricePermissions } from "@/components/back-office/roles/matrice-permissions"
+import { estAdmin } from "@/components/back-office/roles/modules"
+import { TitulairesRole } from "@/components/back-office/roles/titulaires-role"
+import { Carte, MessageErreur, Squelette, Vide } from "@/components/back-office/ui"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { useAuth } from "@/contexts/AuthContext"
+import { useChargement } from "@/hooks/use-chargement"
+import { usePermissions } from "@/hooks/use-permissions"
+import { useToast } from "@/hooks/use-toast"
+import { AdminService } from "@/lib/api/admin"
+import { DataService } from "@/lib/api/data"
+import { PermissionsService } from "@/lib/api/permissions"
+import { RolesService } from "@/lib/api/roles"
+import type { Permission, Role, RolePermission, User, UserRole } from "@/types"
 
-export default function RolesPage() {
+interface Donnees {
+  roles: Role[]
+  liens: UserRole[]
+  permissions: Permission[]
+  attributions: RolePermission[]
+  utilisateurs: User[] | null
+}
+
+const VIDE: Donnees = { roles: [], liens: [], permissions: [], attributions: [], utilisateurs: null }
+
+export default function PageRoles() {
   const { user } = useAuth()
+  const { can, refresh } = usePermissions()
   const { toast } = useToast()
+  const lireRoles = can("roles:read")
+  const lirePermissions = can("permissions:read")
+  const lireMembres = can("members:read")
+  const peutCreer = can("roles:create")
+  const peutModifier = can("roles:update")
+  const peutSupprimer = can("roles:delete")
 
-  const [roles, setRoles] = useState<Role[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { donnees, setDonnees, chargement, erreur, recharger } = useChargement<Donnees>(
+    async () => {
+      if (!lireRoles) return VIDE
+      const [roles, liens, permissions, attributions, utilisateurs] = await Promise.all([
+        DataService.getRoles(),
+        DataService.getUserRoles(),
+        lirePermissions ? PermissionsService.getPermissions() : Promise.resolve([]),
+        PermissionsService.getRolePermissions(),
+        lireMembres ? AdminService.getAllUsers().catch(() => null) : Promise.resolve(null),
+      ])
+      return { roles, liens, permissions, attributions, utilisateurs }
+    },
+    VIDE,
+    [lireRoles, lirePermissions, lireMembres],
+  )
+  const { roles, liens, permissions, attributions, utilisateurs } = donnees
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false)
-  const [isEditOpen, setIsEditOpen] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [choisi, setChoisi] = useState<number | null>(null)
+  const [coches, setCoches] = useState<Set<number> | null>(null)
+  const [envoi, setEnvoi] = useState(false)
+  const [panneau, setPanneau] = useState<"nouveau" | "renommer" | null>(null)
+  const [aSupprimer, setASupprimer] = useState<Role | null>(null)
+  const [suppression, setSuppression] = useState(false)
+  const [roleEnAttente, setRoleEnAttente] = useState<number | null>(null)
 
-  const [deleteTarget, setDeleteTarget] = useState<Role | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
-
-  const [createType, setCreateType] = useState("")
-  const [editRole, setEditRole] = useState<Role | null>(null)
-  const [editType, setEditType] = useState("")
-
-  const fetchRoles = async () => {
-    try {
-      setIsLoading(true)
-      setError(null)
-
-      const response = await authFetch(getApiUrl(API_ENDPOINTS.ROLES), {
-        method: "GET",
-        headers: getAuthHeaders(),
-      })
-
-      if (!response.ok) {
-        throw new Error("Erreur lors de la récupération des rôles")
-      }
-
-      const data = (await response.json()) as Role[]
-      setRoles(data)
-    } catch (err: any) {
-      setError(err.message || "Erreur lors du chargement des rôles")
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
+  // Rôle affiché par défaut : le premier modifiable (le rôle admin est verrouillé)
   useEffect(() => {
-    if (user?.is_admin) {
-      fetchRoles()
-    } else {
-      setError("Vous n'avez pas les permissions pour accéder à cette page")
-      setIsLoading(false)
-    }
-  }, [user])
+    if (chargement || roles.some((r) => r.id === choisi)) return
+    setChoisi((roles.find((r) => !estAdmin(r.type)) ?? roles[0])?.id ?? null)
+  }, [chargement, roles, choisi])
 
-  const handleCreate = async () => {
-    const type = createType.trim()
-    if (!type) {
-      toast({
-        title: "Champ requis",
-        description: "Veuillez saisir le nom du rôle.",
-        variant: "destructive",
-      })
-      return
-    }
+  const role = roles.find((r) => r.id === choisi) ?? null
+  const admin = estAdmin(role?.type)
 
+  const nombres = useMemo(() => {
+    const m = new Map<number, number>()
+    for (const l of liens) m.set(l.role, (m.get(l.role) ?? 0) + 1)
+    return m
+  }, [liens])
+
+  /** permission → id de l'attribution, pour le rôle affiché */
+  const actuelles = useMemo(
+    () => new Map(attributions.filter((a) => a.role === choisi).map((a) => [a.permission, a.id])),
+    [attributions, choisi],
+  )
+  const cochees = coches ?? new Set(actuelles.keys())
+  const ajouts = [...cochees].filter((id) => !actuelles.has(id))
+  const retraits = [...actuelles.keys()].filter((id) => !cochees.has(id))
+  const changements = coches ? ajouts.length + retraits.length : 0
+
+  function choisir(id: number) {
+    if (id === choisi) return
+    if (changements > 0) setRoleEnAttente(id)
+    else {
+      setChoisi(id)
+      setCoches(null)
+    }
+  }
+
+  function basculer(permission: number) {
+    const suivant = new Set(cochees)
+    if (suivant.has(permission)) suivant.delete(permission)
+    else suivant.add(permission)
+    setCoches(suivant)
+  }
+
+  async function enregistrerPermissions() {
+    if (!role) return
+    setEnvoi(true)
     try {
-      setIsSubmitting(true)
-
-      const response = await authFetch(getApiUrl(API_ENDPOINTS.ROLES), {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ type }),
-      })
-
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => null)
-        const detail = (errorBody?.detail || errorBody?.message) as string | undefined
-        throw new Error(detail || "Erreur lors de la création du rôle")
+      for (const permission of ajouts) {
+        const cree = await PermissionsService.assignPermissionToRole(role.id, permission)
+        setDonnees((d) => ({ ...d, attributions: [...d.attributions, cree] }))
       }
-
-      toast({
-        title: "Rôle créé",
-        description: `Le rôle "${type}" a été créé avec succès.`,
-      })
-
-      setIsCreateOpen(false)
-      setCreateType("")
-      await fetchRoles()
-    } catch (err: any) {
-      toast({
-        title: "Création échouée",
-        description: err.message || "Erreur lors de la création du rôle",
-        variant: "destructive",
-      })
+      for (const permission of retraits) {
+        const lien = actuelles.get(permission)
+        if (lien === undefined) continue
+        await PermissionsService.removeRolePermission(lien)
+        setDonnees((d) => ({ ...d, attributions: d.attributions.filter((a) => a.id !== lien) }))
+      }
+      setCoches(null)
+      toast({ title: "Permissions enregistrées", description: `Rôle « ${nomRole(role.type)} »` })
+      // Si l'on a modifié l'un de ses propres rôles, le menu doit suivre
+      refresh()
+    } catch (e) {
+      toast({ title: "Enregistrement interrompu", description: (e as Error).message, variant: "destructive" })
     } finally {
-      setIsSubmitting(false)
+      setEnvoi(false)
     }
   }
 
-  const openEdit = (role: Role) => {
-    setEditRole(role)
-    setEditType(role.type)
-    setIsEditOpen(true)
-  }
-
-  const handleEdit = async () => {
-    if (!editRole) return
-
-    const type = editType.trim()
-    if (!type) {
-      toast({
-        title: "Champ requis",
-        description: "Veuillez saisir le nom du rôle.",
-        variant: "destructive",
-      })
-      return
-    }
-
+  async function supprimerRole() {
+    if (!aSupprimer) return
+    setSuppression(true)
     try {
-      setIsSubmitting(true)
-
-      const response = await authFetch(getApiUrl(`${API_ENDPOINTS.ROLES}${editRole.id}/`), {
-        method: "PATCH",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ type }),
-      })
-
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => null)
-        const detail = (errorBody?.detail || errorBody?.message) as string | undefined
-        throw new Error(detail || "Erreur lors de la modification du rôle")
-      }
-
-      toast({
-        title: "Rôle modifié",
-        description: "Le rôle a été modifié avec succès.",
-      })
-
-      setIsEditOpen(false)
-      setEditRole(null)
-      setEditType("")
-      await fetchRoles()
-    } catch (err: any) {
-      toast({
-        title: "Modification échouée",
-        description: err.message || "Erreur lors de la modification du rôle",
-        variant: "destructive",
-      })
+      await RolesService.supprimer(aSupprimer.id)
+      toast({ title: "Rôle supprimé", description: `« ${nomRole(aSupprimer.type)} »` })
+      setASupprimer(null)
+      setChoisi(null)
+      setCoches(null)
+      await recharger()
+      refresh()
+    } catch (e) {
+      toast({ title: "Suppression impossible", description: (e as Error).message, variant: "destructive" })
     } finally {
-      setIsSubmitting(false)
+      setSuppression(false)
     }
   }
 
-  const handleDelete = async (role: Role) => {
-    setDeleteTarget(role)
-  }
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return
-
+  async function ajouterTitulaire(u: User) {
+    if (!role) return
     try {
-      setIsDeleting(true)
-      const response = await authFetch(getApiUrl(`${API_ENDPOINTS.ROLES}${deleteTarget.id}/`), {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-      })
-
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => null)
-        const detail = (errorBody?.detail || errorBody?.message) as string | undefined
-        throw new Error(detail || "Erreur lors de la suppression du rôle")
-      }
-
-      toast({
-        title: "Rôle supprimé",
-        description: "Le rôle a été supprimé avec succès.",
-      })
-
-      setRoles((prev) => prev.filter((r) => r.id !== deleteTarget.id))
-      setDeleteTarget(null)
-    } catch (err: any) {
-      toast({
-        title: "Suppression échouée",
-        description: err.message || "Erreur lors de la suppression du rôle",
-        variant: "destructive",
-      })
-    } finally {
-      setIsDeleting(false)
+      const lien = await RolesService.attribuer(u.id, role.id)
+      setDonnees((d) => ({ ...d, liens: [...d.liens, lien] }))
+      toast({ title: "Rôle attribué", description: `${u.prenom} ${u.nom} est maintenant « ${nomRole(role.type)} ».` })
+    } catch (e) {
+      toast({ title: "Attribution impossible", description: (e as Error).message, variant: "destructive" })
     }
   }
 
-  if (!user?.is_admin) {
-    return (
-      <DashboardLayout>
-        <div className="p-4 md:p-6 lg:p-8">
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-6 text-center">
-            <p className="text-amber-800 font-semibold">Accès refusé</p>
-            <p className="text-amber-700 text-sm mt-2">Vous n'avez pas les permissions pour accéder à cette page.</p>
+  async function retirerTitulaire(lien: UserRole, u?: User) {
+    if (!role) return
+    try {
+      await RolesService.retirer(lien.id)
+      setDonnees((d) => ({ ...d, liens: d.liens.filter((l) => l.id !== lien.id) }))
+      toast({ title: "Rôle retiré", description: u ? `${u.prenom} ${u.nom}` : undefined })
+    } catch (e) {
+      toast({ title: "Retrait impossible", description: (e as Error).message, variant: "destructive" })
+    }
+  }
+
+  const contenu = !lireRoles ? (
+    <Vide icone={Lock} titre="Accès refusé" texte="Vous n'avez pas la permission de consulter les rôles." />
+  ) : erreur ? (
+    <MessageErreur onReessayer={recharger}>{erreur}</MessageErreur>
+  ) : chargement ? (
+    <div className="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <Squelette lignes={6} />
+      <Squelette lignes={8} />
+    </div>
+  ) : roles.length === 0 ? (
+    <Vide icone={ShieldCheck} titre="Aucun rôle" />
+  ) : (
+    <div className="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <ListeRoles
+        roles={roles}
+        nombres={nombres}
+        choisi={choisi}
+        onChoisir={choisir}
+        onNouveau={peutCreer ? () => setPanneau("nouveau") : undefined}
+      />
+
+      {role && (
+        <Carte className="overflow-hidden">
+          <div className="flex flex-col gap-4 px-5 pb-5 pt-6 sm:px-[26px]">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h2 className="font-serif text-[28px] font-medium leading-tight text-encre">{nomRole(role.type)}</h2>
+              {admin ? (
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-gris">
+                  <Lock className="size-4" strokeWidth={1.9} aria-hidden="true" />
+                  Rôle protégé
+                </span>
+              ) : (
+                <span className="flex gap-1">
+                  {peutModifier && (
+                    <button
+                      type="button"
+                      onClick={() => setPanneau("renommer")}
+                      className="min-h-10 rounded-full px-3 text-[13px] font-semibold text-gris hover:text-vert"
+                    >
+                      Renommer
+                    </button>
+                  )}
+                  {peutSupprimer && (
+                    <button
+                      type="button"
+                      onClick={() => setASupprimer(role)}
+                      className="min-h-10 rounded-full px-3 text-[13px] font-semibold text-[#9A2D1F] hover:underline"
+                    >
+                      Supprimer
+                    </button>
+                  )}
+                </span>
+              )}
+            </div>
+            {admin && (
+              <p className="-mt-2 text-sm text-gris">
+                Le rôle admin a toutes les permissions. Il ne peut être ni renommé, ni supprimé, et ses permissions ne
+                peuvent pas être retirées.
+              </p>
+            )}
+            <TitulairesRole
+              nomDuRole={nomRole(role.type)}
+              liens={liens.filter((l) => l.role === role.id)}
+              utilisateurs={utilisateurs}
+              moi={user?.id}
+              modifiable={peutModifier && lireMembres}
+              onAjouter={ajouterTitulaire}
+              onRetirer={retirerTitulaire}
+            />
           </div>
-        </div>
-      </DashboardLayout>
-    )
-  }
+
+          {lirePermissions ? (
+            <MatricePermissions
+              permissions={permissions}
+              coches={cochees}
+              onBasculer={basculer}
+              verrouillee={admin || !peutModifier}
+              changements={changements}
+              envoi={envoi}
+              onAnnuler={() => setCoches(null)}
+              onEnregistrer={enregistrerPermissions}
+            />
+          ) : (
+            <p className="border-t border-trait px-5 py-5 text-sm text-gris sm:px-[26px]">
+              La liste des permissions demande la permission « Permissions — Lire ».
+            </p>
+          )}
+        </Carte>
+      )}
+    </div>
+  )
 
   return (
-    <DashboardLayout>
-      <div className="p-4 md:p-6 lg:p-8">
-        <div className="mb-6 md:mb-8 flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-ajemiua-primary">Gestion des rôles</h1>
-            <p className="text-ajemiua-muted-foreground text-sm md:text-base">Créez, modifiez et supprimez les rôles.</p>
-          </div>
+    <PageBureau
+      surtitre="Réglages"
+      titre="Rôles et permissions"
+      sousTitre="Choisissez ce que chaque rôle du bureau peut faire sur le site."
+    >
+      {contenu}
 
-          <Button onClick={() => setIsCreateOpen(true)} className="inline-flex items-center gap-2">
-            <Plus className="w-4 h-4" />
-            Ajouter un rôle
-          </Button>
-        </div>
+      <FormulaireRole
+        ouvert={panneau !== null}
+        onOuvertChange={(o) => !o && setPanneau(null)}
+        role={panneau === "renommer" ? role : null}
+        onEnregistre={async (r) => {
+          await recharger()
+          setChoisi(r.id)
+          setCoches(null)
+        }}
+      />
 
-        {isLoading && (
-          <div className="flex justify-center items-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-ajemiua-primary" />
-          </div>
-        )}
+      <ConfirmDialog
+        open={!!aSupprimer}
+        onOpenChange={(o) => !o && setASupprimer(null)}
+        title={`Supprimer le rôle « ${aSupprimer ? nomRole(aSupprimer.type) : ""} » ?`}
+        description={
+          aSupprimer
+            ? `${(nombres.get(aSupprimer.id) ?? 0).toLocaleString("fr-FR")} personne(s) perdront ce rôle et ses permissions. Cette action est définitive.`
+            : undefined
+        }
+        confirmText="Supprimer"
+        confirmClassName="bg-[#9A2D1F] text-white hover:bg-[#7A2418]"
+        isLoading={suppression}
+        onConfirm={supprimerRole}
+      />
 
-        {error && !isLoading && (
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-center">
-            <p className="text-amber-800">{error}</p>
-          </div>
-        )}
-
-        {!isLoading && !error && (
-          <div className="bg-white rounded-lg shadow overflow-hidden overflow-x-auto">
-            <table className="w-full min-w-[560px]">
-              <thead className="bg-ajemiua-muted border-b border-gray-200">
-                <tr>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Rôle</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {roles.length === 0 ? (
-                  <tr>
-                    <td colSpan={2} className="px-6 py-8 text-center text-gray-500">
-                      Aucun rôle trouvé
-                    </td>
-                  </tr>
-                ) : (
-                  roles.map((role) => (
-                    <tr key={role.id} className="hover:bg-gray-50">
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm font-medium text-gray-900">{role.type}</td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm">
-                        <div className="flex items-center gap-2">
-                          <Button type="button" variant="outline" size="sm" onClick={() => openEdit(role)}>
-                            <Pencil className="w-4 h-4 mr-2" />
-                            Modifier
-                          </Button>
-                          <Button type="button" variant="destructive" size="sm" onClick={() => handleDelete(role)}>
-                            <Trash2 className="w-4 h-4 mr-2" />
-                            Supprimer
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Créer un rôle</DialogTitle>
-            </DialogHeader>
-
-            <div className="space-y-2">
-              <Label htmlFor="role_type">Nom du rôle</Label>
-              <Input
-                id="role_type"
-                value={createType}
-                onChange={(e) => setCreateType(e.target.value)}
-                placeholder="Ex: admin, etudiant..."
-                disabled={isSubmitting}
-              />
-            </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setIsCreateOpen(false)
-                  setCreateType("")
-                }}
-                disabled={isSubmitting}
-              >
-                Annuler
-              </Button>
-              <Button type="button" onClick={handleCreate} disabled={isSubmitting}>
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Création...
-                  </>
-                ) : (
-                  "Créer"
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        <Dialog
-          open={isEditOpen}
-          onOpenChange={(open) => {
-            setIsEditOpen(open)
-            if (!open) {
-              setEditRole(null)
-              setEditType("")
-            }
-          }}
-        >
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Modifier un rôle</DialogTitle>
-            </DialogHeader>
-
-            <div className="space-y-2">
-              <Label htmlFor="role_type_edit">Nom du rôle</Label>
-              <Input
-                id="role_type_edit"
-                value={editType}
-                onChange={(e) => setEditType(e.target.value)}
-                placeholder="Ex: admin, etudiant..."
-                disabled={isSubmitting}
-              />
-            </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setIsEditOpen(false)
-                  setEditRole(null)
-                  setEditType("")
-                }}
-                disabled={isSubmitting}
-              >
-                Annuler
-              </Button>
-              <Button type="button" onClick={handleEdit} disabled={isSubmitting || !editRole}>
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Enregistrement...
-                  </>
-                ) : (
-                  "Enregistrer"
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        <ConfirmDialog
-          open={!!deleteTarget}
-          onOpenChange={(open) => {
-            if (!open) setDeleteTarget(null)
-          }}
-          title="Supprimer"
-          description={deleteTarget ? `Supprimer le rôle "${deleteTarget.type}" ?` : "Supprimer ce rôle ?"}
-          cancelText="Annuler"
-          confirmText="Supprimer"
-          confirmVariant="default"
-          confirmClassName="bg-ajemiua-primary hover:bg-ajemiua-accent"
-          isLoading={isDeleting}
-          onConfirm={confirmDelete}
-        />
-      </div>
-    </DashboardLayout>
+      <ConfirmDialog
+        open={roleEnAttente !== null}
+        onOpenChange={(o) => !o && setRoleEnAttente(null)}
+        title="Abandonner les changements ?"
+        description={`${changements} changement${changements > 1 ? "s" : ""} de permissions ne ${changements > 1 ? "sont" : "est"} pas enregistré${changements > 1 ? "s" : ""}.`}
+        cancelText="Continuer à modifier"
+        confirmText="Abandonner"
+        onConfirm={() => {
+          setChoisi(roleEnAttente)
+          setCoches(null)
+          setRoleEnAttente(null)
+        }}
+      />
+    </PageBureau>
   )
 }

@@ -190,6 +190,8 @@ export interface RessourceIslamiqueFile {
   id: number;
   resource: number;
   fichier: string;
+  /** adresse signée (Cloudinary) à préférer pour l'ouverture */
+  fichier_url?: string;
   label?: string | null;
   mime_type?: string | null;
 }
