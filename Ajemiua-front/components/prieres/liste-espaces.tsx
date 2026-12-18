@@ -1,15 +1,15 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useMemo, useState } from "react"
 import { MapPin } from "lucide-react"
 import { LienBouton, Message, NoteExemple, Pastille, Photo, Surtitre, Titre, urlMedia } from "@/components/site/elements"
 import { useDonnees } from "@/hooks/use-donnees"
-import { DataService } from "@/lib/api/data"
 import { ESPACES_EXEMPLE } from "@/lib/exemples"
 import { cn } from "@/lib/utils"
 import type { PrayerSpace } from "@/types"
 
-const chargerEspaces = () => DataService.getPrayerSpaces()
+const chargerEspaces = () => api.espaces.listerPublic()
 
 function lienItineraire(e: PrayerSpace): string | null {
   if (e.map_url) return e.map_url

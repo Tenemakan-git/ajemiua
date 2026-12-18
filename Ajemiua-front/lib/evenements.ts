@@ -1,5 +1,5 @@
+import { api } from "@/lib/api"
 import type { Evenement } from "@/types"
-import { DataService } from "@/lib/api/data"
 import { heure } from "@/lib/dates"
 
 /** Début de l'événement : date et heure si connues, sinon le jour seul */
@@ -28,4 +28,4 @@ export const resumeEvenement = (e: Evenement): string =>
 
 export const lienEvenement = (e: Evenement) => `/evenements#evt-${e.id}`
 
-export const chargerEvenements = () => DataService.getEvenements()
+export const chargerEvenements = () => api.evenements.lister()

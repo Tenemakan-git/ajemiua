@@ -1,5 +1,5 @@
+import { api } from "@/lib/api"
 import type { RessourceIslamique } from "@/types"
-import { DataService } from "@/lib/api/data"
 
 export type Categorie = NonNullable<RessourceIslamique["categorie"]>
 
@@ -16,7 +16,7 @@ export const nomCategorie = (c?: Categorie) => CATEGORIES[c ?? "general"]?.nom ?
 
 /** La bibliothèque ne propose que des PDF à télécharger, les ressources mises en avant d'abord */
 export async function chargerRessources(): Promise<RessourceIslamique[]> {
-  const toutes = await DataService.getRessourcesIslamiques()
+  const toutes = await api.ressources.listerPublic()
   return toutes
     .filter((r) => r.type === "pdf" && (!r.statut || r.statut === "publie"))
     .sort((a, b) => Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)) || b.id - a.id)

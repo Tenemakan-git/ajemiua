@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useEffect, useMemo, useState } from "react"
 import { Lock, ShieldCheck } from "lucide-react"
 import { PageBureau } from "@/components/back-office/coque-bureau"
@@ -14,10 +15,6 @@ import { useAuth } from "@/contexts/AuthContext"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
-import { AdminService } from "@/lib/api/admin"
-import { DataService } from "@/lib/api/data"
-import { PermissionsService } from "@/lib/api/permissions"
-import { RolesService } from "@/lib/api/roles"
 import type { Permission, Role, RolePermission, User, UserRole } from "@/types"
 
 interface Donnees {
@@ -45,11 +42,11 @@ export default function PageRoles() {
     async () => {
       if (!lireRoles) return VIDE
       const [roles, liens, permissions, attributions, utilisateurs] = await Promise.all([
-        DataService.getRoles(),
-        DataService.getUserRoles(),
-        lirePermissions ? PermissionsService.getPermissions() : Promise.resolve([]),
-        PermissionsService.getRolePermissions(),
-        lireMembres ? AdminService.getAllUsers().catch(() => null) : Promise.resolve(null),
+        api.roles.lister(),
+        api.attributions.lister(),
+        lirePermissions ? api.permissions.lister() : Promise.resolve([]),
+        api.permissionsDesRoles.lister(),
+        lireMembres ? api.membres.lister().catch(() => null) : Promise.resolve(null),
       ])
       return { roles, liens, permissions, attributions, utilisateurs }
     },
@@ -112,13 +109,13 @@ export default function PageRoles() {
     setEnvoi(true)
     try {
       for (const permission of ajouts) {
-        const cree = await PermissionsService.assignPermissionToRole(role.id, permission)
+        const cree = await api.permissionsDesRoles.accorder(role.id, permission)
         setDonnees((d) => ({ ...d, attributions: [...d.attributions, cree] }))
       }
       for (const permission of retraits) {
         const lien = actuelles.get(permission)
         if (lien === undefined) continue
-        await PermissionsService.removeRolePermission(lien)
+        await api.permissionsDesRoles.retirer(lien)
         setDonnees((d) => ({ ...d, attributions: d.attributions.filter((a) => a.id !== lien) }))
       }
       setCoches(null)
@@ -136,7 +133,7 @@ export default function PageRoles() {
     if (!aSupprimer) return
     setSuppression(true)
     try {
-      await RolesService.supprimer(aSupprimer.id)
+      await api.roles.supprimer(aSupprimer.id)
       toast({ title: "Rôle supprimé", description: `« ${nomRole(aSupprimer.type)} »` })
       setASupprimer(null)
       setChoisi(null)
@@ -153,7 +150,7 @@ export default function PageRoles() {
   async function ajouterTitulaire(u: User) {
     if (!role) return
     try {
-      const lien = await RolesService.attribuer(u.id, role.id)
+      const lien = await api.attributions.attribuer(u.id, role.id)
       setDonnees((d) => ({ ...d, liens: [...d.liens, lien] }))
       toast({ title: "Rôle attribué", description: `${u.prenom} ${u.nom} est maintenant « ${nomRole(role.type)} ».` })
     } catch (e) {
@@ -164,7 +161,7 @@ export default function PageRoles() {
   async function retirerTitulaire(lien: UserRole, u?: User) {
     if (!role) return
     try {
-      await RolesService.retirer(lien.id)
+      await api.attributions.retirer(lien.id)
       setDonnees((d) => ({ ...d, liens: d.liens.filter((l) => l.id !== lien.id) }))
       toast({ title: "Rôle retiré", description: u ? `${u.prenom} ${u.nom}` : undefined })
     } catch (e) {

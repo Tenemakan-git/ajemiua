@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { Eye, EyeOff, Film, Globe, ImageIcon, Images, Play, Trash2, X } from "lucide-react"
 import { ConfirmationSuppression, DeclencheurNouveau, useActionContenu, useSuppression } from "@/components/back-office/contenus/actions"
@@ -26,7 +27,6 @@ import {
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
 import { cn } from "@/lib/utils"
 import type { GalerieMedia } from "@/types"
 
@@ -74,7 +74,7 @@ function EnvoiMedias({ refTitre, onEnvoye }: { refTitre: RefObject<HTMLInputElem
       if (description.trim()) fd.append("description", description.trim())
       fd.append(type === "photo" ? "image" : "video", f)
       try {
-        await DataService.createGalerieMedia(fd)
+        await api.galerie.creer(fd)
       } catch (err) {
         echecs.push(f)
         message = err instanceof Error ? err.message : "Erreur lors de l'envoi"
@@ -220,7 +220,7 @@ function PanneauMedia({
     fd.append("titre", titre.trim())
     fd.append("description", description.trim())
     fd.append("is_active", String(visible))
-    const r = await executer(() => DataService.updateGalerieMedia(media.id, fd), "Média enregistré")
+    const r = await executer(() => api.galerie.modifier(media.id, fd), "Média enregistré")
     if (r.ok) onEnregistre()
   }
 
@@ -294,7 +294,7 @@ export default function PageGalerie() {
   const { can } = usePermissions()
   const lecture = can("galerie:read")
   const { donnees, chargement, erreur, recharger } = useChargement<GalerieMedia[]>(
-    () => (lecture ? DataService.getGalerieMediaBureau() : Promise.resolve([])),
+    () => (lecture ? api.galerie.lister() : Promise.resolve([])),
     [],
     [lecture],
   )
@@ -341,7 +341,7 @@ export default function PageGalerie() {
           cibles.map((m) => {
             const fd = new FormData()
             fd.append("is_active", String(visible))
-            return DataService.updateGalerieMedia(m.id, fd)
+            return api.galerie.modifier(m.id, fd)
           }),
         ),
       `${cibles.length} média${cibles.length > 1 ? "s" : ""} ${visible ? "affiché" : "masqué"}${cibles.length > 1 ? "s" : ""}`,
@@ -351,7 +351,7 @@ export default function PageGalerie() {
   }
 
   const suppression = useSuppression<GalerieMedia>({
-    supprimer: (cibles) => Promise.all(cibles.map((m) => DataService.deleteGalerieMedia(m.id))),
+    supprimer: (cibles) => Promise.all(cibles.map((m) => api.galerie.supprimer(m.id))),
     succes: (n) => `${n} média${n > 1 ? "s" : ""} supprimé${n > 1 ? "s" : ""}`,
     apres: () => {
       setChoisis(new Set())

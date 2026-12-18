@@ -1,8 +1,8 @@
 "use client"
 
+import { api, type ModificationMembre } from "@/lib/api"
 import { useEffect, useState } from "react"
 import { Bouton, Coche, Interrupteur, MessageErreur, PanneauFormulaire } from "@/components/back-office/ui"
-import { AdminService } from "@/lib/api/admin"
 import type { Role, User } from "@/types"
 import { ChampsIdentite, IDENTITE_VIDE, verifierIdentite, type Identite } from "./champs-identite"
 import { MATRICULE_SYSTEME, libelleRole, nomComplet, rolesDe } from "./outils"
@@ -57,7 +57,7 @@ export function PanneauModification({
     const e = verifierIdentite(valeurs)
     setErreurs(e)
     if (Object.keys(e).length) return
-    const payload: Parameters<typeof AdminService.updateUser>[1] = {
+    const payload: ModificationMembre = {
       nom: valeurs.nom.trim(),
       prenom: valeurs.prenom.trim(),
       telephone: valeurs.telephone.trim(),
@@ -70,7 +70,7 @@ export function PanneauModification({
     setEnvoi(true)
     setErreur(null)
     try {
-      onEnregistre(await AdminService.updateUser(membre.id, payload))
+      onEnregistre(await api.membres.modifier(membre.id, payload))
     } catch (err) {
       setErreur(err instanceof Error ? err.message : "Erreur lors de la modification.")
     } finally {

@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import Image from "next/image"
 import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -7,7 +8,6 @@ import { Badge } from "@/components/ui/badge"
 import { MapPin, Users, Wifi, Car, Accessibility, WashingMachine } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { PrayerSpace } from "@/types"
-import { DataService } from "@/lib/api/data"
 
 export function CampusSpacesSection() {
   const [prayerSpaces, setPrayerSpaces] = useState<PrayerSpace[]>([])
@@ -17,7 +17,7 @@ export function CampusSpacesSection() {
     const load = async () => {
       try {
         setIsLoading(true)
-        const data = await DataService.getPrayerSpaces()
+        const data = await api.espaces.listerPublic()
         setPrayerSpaces(data)
       } catch {
         setPrayerSpaces([])

@@ -1,7 +1,7 @@
 "use client"
 
+import { urlMedia } from "@/lib/api"
 import { CalendarDays, Clock, MapPin } from "lucide-react"
-import { DataService } from "@/lib/api/data"
 import { formater, jourISO, majuscule } from "@/lib/dates"
 import { debutEvenement, horaireEvenement, lienEvenement } from "@/lib/evenements"
 import { cn } from "@/lib/utils"
@@ -63,7 +63,7 @@ export function CarteInscription({
       {evenement.media && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={DataService.getMediaUrl(evenement.media)}
+          src={urlMedia(evenement.media)}
           alt=""
           className="max-h-[260px] min-h-[180px] max-w-full flex-[1_1_220px] object-cover"
         />

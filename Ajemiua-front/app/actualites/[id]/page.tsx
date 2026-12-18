@@ -1,45 +1,18 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import Image from "next/image"
-import { API_BASE_URL } from "@/configs/config"
+import type { Actualite } from "@/types"
+import { api, urlMedia } from "@/lib/api"
 
 type PageProps = {
   params: { id: string }
 }
 
-const getMediaUrl = (mediaPath?: string | null): string | null => {
-  if (!mediaPath) return null
-  if (mediaPath.startsWith("http")) return mediaPath
+const getMediaUrl = (chemin?: string | null): string | null => (chemin ? urlMedia(chemin) : null)
 
-  let path = mediaPath.trim()
-  if (!path.startsWith("/")) {
-    path = `/${path}`
-  }
-  if (!path.startsWith("/media/")) {
-    path = `/media${path}`
-  }
-
-  return `${API_BASE_URL}${path}`
-}
-
-const fetchActualite = async (id: number) => {
-  const res = await fetch(`${API_BASE_URL}/api/actualites/${id}/`, {
-    next: { revalidate: 60 },
-  })
-
-  if (!res.ok) {
-    throw new Error("Erreur lors de la récupération de l'actualité")
-  }
-
-  return (await res.json()) as {
-    id: number
-    titre: string
-    contenu: string
-    media?: string
-    date: string
-    type: string
-  }
-}
+// Lecture publique, mise en cache 60 s par Next.js
+const fetchActualite = (id: number) =>
+  api.actualites.detail(id, { auth: "non", init: { next: { revalidate: 60 } } as RequestInit }) as Promise<Actualite>
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const { id } = props.params

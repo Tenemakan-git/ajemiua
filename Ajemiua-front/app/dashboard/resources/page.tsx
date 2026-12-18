@@ -1,5 +1,6 @@
 "use client"
 
+import { api, urlMedia } from "@/lib/api"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Archive, ArchiveRestore, BookOpen, Eye, Pencil, SearchX, Trash2 } from "lucide-react"
 import { ConfirmationSuppression, useActionContenu, useSuppression } from "@/components/back-office/contenus/actions"
@@ -22,7 +23,6 @@ import {
 } from "@/components/back-office/ui"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
-import { DataService } from "@/lib/api/data"
 import { CATEGORIES, nomCategorie, type Categorie } from "@/lib/ressources"
 import { cn } from "@/lib/utils"
 import type { RessourceIslamique } from "@/types"
@@ -92,7 +92,7 @@ function EditeurRessource({
 
   // Les fichiers ne sont pas dans la liste : on charge le détail de la ressource ouverte
   const detail = useChargement<RessourceIslamique | null>(
-    () => (ressource ? DataService.getRessourceIslamiqueBureau(ressource.id) : Promise.resolve(null)),
+    () => (ressource ? api.ressources.detail(ressource.id) : Promise.resolve(null)),
     null,
     [ressource?.id],
   )
@@ -113,7 +113,7 @@ function EditeurRessource({
     detail.donnees?.id === ressource?.id
       ? (detail.donnees?.files ?? []).map((fi, i) => ({
           nom: fi.label || nomFichier(fi.fichier, i),
-          href: DataService.getMediaUrl(fi.fichier_url || fi.fichier),
+          href: urlMedia(fi.fichier_url || fi.fichier),
         }))
       : []
 
@@ -140,7 +140,7 @@ function EditeurRessource({
 
     const succes = statut === "publie" ? (statutActuel === "publie" ? "Ressource enregistrée" : "Ressource publiée") : "Brouillon enregistré"
     const r = await executer(
-      () => (ressource ? DataService.updateRessourceIslamique(ressource.id, fd) : DataService.createRessourceIslamique(fd)),
+      () => (ressource ? api.ressources.modifier(ressource.id, fd) : api.ressources.creer(fd)),
       succes,
     )
     if (r.ok) {
@@ -244,7 +244,7 @@ export default function PageRessources() {
   const { can } = usePermissions()
   const lecture = can("resources:read")
   const { donnees, chargement, erreur, recharger } = useChargement<RessourceIslamique[]>(
-    () => (lecture ? DataService.getRessourcesIslamiquesBureau() : Promise.resolve([])),
+    () => (lecture ? api.ressources.lister() : Promise.resolve([])),
     [],
     [lecture],
   )
@@ -281,14 +281,14 @@ export default function PageRessources() {
     const fd = new FormData()
     fd.append("statut", archivee ? "publie" : "archive")
     const res = await executer(
-      () => DataService.updateRessourceIslamique(r.id, fd),
+      () => api.ressources.modifier(r.id, fd),
       archivee ? "Ressource republiée" : "Ressource archivée",
     )
     if (res.ok) recharger()
   }
 
   const suppression = useSuppression<RessourceIslamique>({
-    supprimer: (cibles) => Promise.all(cibles.map((r) => DataService.deleteRessourceIslamique(r.id))),
+    supprimer: (cibles) => Promise.all(cibles.map((r) => api.ressources.supprimer(r.id))),
     succes: () => "Ressource supprimée",
     apres: (cibles) => {
       if (cibles.some((r) => r.id === selectionId)) setSelectionId(null)

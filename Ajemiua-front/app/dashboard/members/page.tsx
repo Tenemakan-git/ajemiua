@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Lock, Plus, Users } from "lucide-react"
@@ -28,8 +29,6 @@ import { useAuth } from "@/contexts/AuthContext"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
-import { AdminService } from "@/lib/api/admin"
-import { DataService } from "@/lib/api/data"
 import { cn } from "@/lib/utils"
 import type { Role, User } from "@/types"
 
@@ -60,9 +59,9 @@ function PageMembres() {
   const peutSupprimer = can("members:delete")
   const peutGererRoles = can("roles:update")
 
-  const membres = useChargement<User[]>(() => (peutLire ? AdminService.getAllUsers() : Promise.resolve([])), [], [peutLire])
+  const membres = useChargement<User[]>(() => (peutLire ? api.membres.lister() : Promise.resolve([])), [], [peutLire])
   const listeRoles = useChargement<Role[]>(
-    () => (can("roles:read") ? DataService.getRoles() : Promise.resolve([])),
+    () => (can("roles:read") ? api.roles.lister() : Promise.resolve([])),
     [],
     [can("roles:read")],
   )
@@ -146,7 +145,7 @@ function PageMembres() {
     const aTraiter = cibles.filter((u) => u.id !== user?.id && u.is_member !== actif)
     if (!aTraiter.length) return
     setActionGroupee(true)
-    const resultats = await Promise.allSettled(aTraiter.map((u) => AdminService.updateUser(u.id, { is_member: actif })))
+    const resultats = await Promise.allSettled(aTraiter.map((u) => api.membres.modifier(u.id, { is_member: actif })))
     const ok = resultats.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))
     const echecs = resultats.filter((r): r is PromiseRejectedResult => r.status === "rejected")
     membres.setDonnees((liste) => liste.map((u) => ok.find((m) => m.id === u.id) ?? u))
@@ -174,7 +173,7 @@ function PageMembres() {
     if (!aSupprimer) return
     setSuppression(true)
     try {
-      await AdminService.deleteUser(aSupprimer.id)
+      await api.membres.supprimer(aSupprimer.id)
       membres.setDonnees((liste) => liste.filter((u) => u.id !== aSupprimer.id))
       toast({ title: "Membre supprimé", description: `Le compte de ${nomComplet(aSupprimer)} a été supprimé.` })
       setASupprimer(null)

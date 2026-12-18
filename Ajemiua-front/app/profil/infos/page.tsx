@@ -1,5 +1,6 @@
 "use client"
 
+import { api, ErreurApi } from "@/lib/api"
 import { useState } from "react"
 import { CreditCard, Lock, LogOut } from "lucide-react"
 import { FormulaireMotDePasse } from "@/components/back-office/connexion/formulaire-mot-de-passe"
@@ -17,7 +18,6 @@ import {
 } from "@/components/back-office/ui"
 import { useAuth } from "@/contexts/AuthContext"
 import { useMesInscriptions } from "@/hooks/use-mes-inscriptions"
-import { ErreurFormulaire, MembreService } from "@/lib/api/membre"
 import { formater } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 
@@ -70,11 +70,11 @@ function InformationsPersonnelles() {
     if (Object.keys(manquants).length) return
     setEnvoi(true)
     try {
-      await MembreService.modifierProfil(donnees)
+      await api.auth.modifierProfil(donnees)
       await refreshUser()
       setEnregistre(true)
     } catch (err) {
-      if (err instanceof ErreurFormulaire && Object.keys(err.champs).length) setErreurs(err.champs)
+      if (err instanceof ErreurApi && Object.keys(err.champs).length) setErreurs(err.champs)
       else setErreur(err instanceof Error ? err.message : "Impossible d'enregistrer vos informations.")
     } finally {
       setEnvoi(false)

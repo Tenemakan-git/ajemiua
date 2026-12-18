@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { ChoixSegmente } from "@/components/back-office/choix-segmente"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { MessageSquareQuote, Plus, SearchX } from "lucide-react"
@@ -14,7 +15,6 @@ import {
 import { Bouton, Carte, Champ, CLASSE_ZONE_TEXTE, CLASSE_SAISIE, Onglets, Recherche, Vide } from "@/components/back-office/ui"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
-import { DataService } from "@/lib/api/data"
 import { cn } from "@/lib/utils"
 import type { RappelIslamique } from "@/types"
 
@@ -130,7 +130,7 @@ function EditeurRappel({
     fd.append("rapporter_par", hadith ? f.rapporte.trim() : "")
     fd.append("source", hadith ? "" : f.source.trim())
     const r = await executer(
-      () => (rappel ? DataService.updateRappelIslamique(rappel.id, fd) : DataService.createRappelIslamique(fd)),
+      () => (rappel ? api.rappels.modifier(rappel.id, fd) : api.rappels.creer(fd)),
       edition ? "Rappel enregistré" : "Rappel publié",
     )
     if (r.ok) onEnregistre(r.valeur)
@@ -233,7 +233,7 @@ export default function PageRappels() {
   const { can } = usePermissions()
   const lecture = can("reminders:read")
   const { donnees, chargement, erreur, recharger } = useChargement<RappelIslamique[]>(
-    () => (lecture ? DataService.getRappelsIslamiques() : Promise.resolve([])),
+    () => (lecture ? api.rappels.lister() : Promise.resolve([])),
     [],
     [lecture],
   )
@@ -260,7 +260,7 @@ export default function PageRappels() {
     .filter((r) => !q || `${r.traduction ?? ""} ${r.contenu_arabe ?? ""} ${r.source ?? ""} ${r.rapporter_par ?? ""}`.toLowerCase().includes(q))
 
   const suppression = useSuppression<RappelIslamique>({
-    supprimer: (cibles) => Promise.all(cibles.map((r) => DataService.deleteRappelIslamique(r.id))),
+    supprimer: (cibles) => Promise.all(cibles.map((r) => api.rappels.supprimer(r.id))),
     succes: () => "Rappel supprimé",
     apres: () => {
       setSelectionId(null)

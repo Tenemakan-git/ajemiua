@@ -1,11 +1,10 @@
 "use client"
 
+import { api, type EspacePriere } from "@/lib/api"
 import { useEffect, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { Bouton, CLASSE_SAISIE, CLASSE_ZONE_TEXTE, Champ, Interrupteur, PanneauFormulaire } from "@/components/back-office/ui"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
-import type { EspacePriere } from "@/lib/api/priere"
 
 const LocationPicker = dynamic(() => import("@/components/maps/location-picker").then((m) => m.LocationPicker), {
   ssr: false,
@@ -123,8 +122,8 @@ export function FormulaireEspace({
 
     setEnvoi(true)
     try {
-      if (espace) await DataService.updatePrayerSpace(espace.id, donnees)
-      else await DataService.createPrayerSpace(donnees)
+      if (espace) await api.espaces.modifier(espace.id, donnees)
+      else await api.espaces.creer(donnees)
       toast({ title: espace ? "Espace modifié" : "Espace ajouté" })
       onOuvertChange(false)
       onEnregistre()

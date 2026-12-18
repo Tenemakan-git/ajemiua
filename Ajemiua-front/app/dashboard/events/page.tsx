@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useMemo, useState } from "react"
 import { CalendarDays, Info, Lock, Plus, Trash2 } from "lucide-react"
 import { PageBureau } from "@/components/back-office/coque-bureau"
@@ -20,7 +21,6 @@ import {
 } from "@/components/back-office/ui"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
-import { DataService } from "@/lib/api/data"
 import { estPasse, parDate } from "@/lib/evenements"
 import { cn } from "@/lib/utils"
 import type { Evenement } from "@/types"
@@ -31,7 +31,7 @@ export default function EvenementsBureau() {
   const { can } = usePermissions()
   const peutLire = can("events:read")
   const { donnees, chargement, erreur, recharger, setDonnees } = useChargement<Evenement[]>(
-    () => (peutLire ? DataService.getEvenements() : Promise.resolve([])),
+    () => (peutLire ? api.evenements.lister() : Promise.resolve([])),
     [],
     [peutLire],
   )

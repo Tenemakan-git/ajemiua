@@ -1,5 +1,6 @@
 "use client"
 
+import { api, type EspacePriere } from "@/lib/api"
 import { useState } from "react"
 import { MapPin, Pencil, Plus, Trash2 } from "lucide-react"
 import { FormulaireEspace } from "@/components/back-office/priere/formulaire-espace"
@@ -8,8 +9,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
-import { PriereService, type EspacePriere } from "@/lib/api/priere"
 
 function LigneEspace({
   espace,
@@ -58,7 +57,7 @@ export function CarteEspaces() {
   const peutSupprimer = can("prayer_spaces:delete")
 
   const { donnees: espaces, chargement, erreur, recharger } = useChargement<EspacePriere[]>(
-    () => PriereService.listerEspaces(),
+    () => api.espaces.lister(),
     [],
   )
   const [panneau, setPanneau] = useState(false)
@@ -75,7 +74,7 @@ export function CarteEspaces() {
     if (!aSupprimer) return
     setSuppression(true)
     try {
-      await DataService.deletePrayerSpace(aSupprimer.id)
+      await api.espaces.supprimer(aSupprimer.id)
       toast({ title: "Espace supprimé" })
       setASupprimer(null)
       await recharger()

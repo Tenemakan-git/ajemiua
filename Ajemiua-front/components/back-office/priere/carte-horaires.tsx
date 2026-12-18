@@ -1,5 +1,6 @@
 "use client"
 
+import { api, type HorairesSaisis } from "@/lib/api"
 import { useEffect, useMemo, useState } from "react"
 import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react"
 import {
@@ -22,7 +23,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
-import { PriereService, type HorairesSaisis } from "@/lib/api/priere"
 import { FUSEAU, dateCourte, jourISO } from "@/lib/dates"
 import { PRIERES } from "@/lib/prayer/horaires"
 import { cn } from "@/lib/utils"
@@ -85,7 +85,7 @@ export function CarteHoraires() {
   const peutSupprimer = can("prayer_times:delete")
 
   const { donnees: grilles, chargement, erreur, recharger } = useChargement<PrayerTimeConfig[]>(
-    () => PriereService.listerHoraires(),
+    () => api.horaires.lister(),
     [],
   )
   const active = useMemo(() => enVigueur(grilles), [grilles])
@@ -137,7 +137,7 @@ export function CarteHoraires() {
     }
     setEnvoi(true)
     try {
-      const enregistree = await PriereService.enregistrerHoraires(saisie, nouvelle ? undefined : grille?.id)
+      const enregistree = await api.horaires.enregistrer(saisie, nouvelle ? undefined : grille?.id)
       toast({ title: nouvelle ? "Grille créée" : "Horaires enregistrés" })
       setSelection(enregistree.id)
       await recharger()
@@ -152,7 +152,7 @@ export function CarteHoraires() {
     if (!aSupprimer) return
     setSuppression(true)
     try {
-      await PriereService.supprimerHoraires(aSupprimer.id)
+      await api.horaires.supprimer(aSupprimer.id)
       toast({ title: "Grille supprimée" })
       if (selection === aSupprimer.id) setSelection(null)
       setASupprimer(null)

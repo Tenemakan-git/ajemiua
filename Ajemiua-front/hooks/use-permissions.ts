@@ -1,8 +1,7 @@
 "use client"
 
 import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
-import { API_ENDPOINTS, getApiUrl, getAuthHeaders } from "@/configs/config"
-import { authFetch } from "@/lib/api/auth-fetch"
+import { api, messageErreur } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
 
 export interface Permissions {
@@ -24,15 +23,9 @@ function useChargerPermissions(actif: boolean): Permissions {
     try {
       setIsLoading(true)
       setError(null)
-      const response = await authFetch(getApiUrl(API_ENDPOINTS.USER_PERMISSIONS), {
-        method: "GET",
-        headers: getAuthHeaders(),
-      })
-      if (!response.ok) throw new Error("Erreur lors de la récupération des permissions")
-      const data = (await response.json()) as string[]
-      setCodes(Array.isArray(data) ? data : [])
-    } catch (err: any) {
-      setError(err?.message || "Erreur lors de la récupération des permissions")
+      setCodes(await api.auth.mesPermissions())
+    } catch (err) {
+      setError(messageErreur(err, "Impossible de charger tes permissions."))
       setCodes([])
     } finally {
       setIsLoading(false)

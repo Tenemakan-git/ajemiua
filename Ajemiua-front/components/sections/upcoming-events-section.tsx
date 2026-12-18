@@ -1,5 +1,6 @@
 "use client"
 
+import { api, urlMedia } from "@/lib/api"
 import { useState, useEffect } from "react"
 import Image from "next/image"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,7 +11,6 @@ import { motion } from "framer-motion"
 import { FadeIn } from "@/components/animations/fade-in"
 import { StaggerChildren, staggerItem } from "@/components/animations/stagger-children"
 import { HoverLift } from "@/components/animations/hover-lift"
-import { DataService } from "@/lib/api/data"
 import type { Evenement } from "@/types"
 
 export function UpcomingEventsSection() {
@@ -22,7 +22,7 @@ export function UpcomingEventsSection() {
     const fetchEvenements = async () => {
       try {
         setIsLoading(true)
-        const data = await DataService.getEvenements()
+        const data = await api.evenements.lister()
         // Filtrer les événements à venir et trier par date
         const today = new Date()
         today.setHours(0, 0, 0, 0)
@@ -110,7 +110,7 @@ export function UpcomingEventsSection() {
                 {event.media && (
                 <div className="relative h-48">
                   <Image
-                      src={DataService.getMediaUrl(event.media)}
+                      src={urlMedia(event.media)}
                       alt={event.titre}
                     fill
                     className="object-cover rounded-t-lg"

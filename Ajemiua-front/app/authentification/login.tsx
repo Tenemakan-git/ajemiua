@@ -1,5 +1,6 @@
 "use client"
 
+import { destinationApresConnexion } from "@/lib/api"
 import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
@@ -8,7 +9,6 @@ import { Info } from "lucide-react"
 import { Bouton, CLASSE_SAISIE, Champ, MessageErreur } from "@/components/back-office/ui"
 import { ChampMotDePasse } from "@/components/back-office/connexion/champ-mot-de-passe"
 import { useAuth } from "@/contexts/AuthContext"
-import { destinationApresConnexion } from "@/lib/api/membre"
 import { LOGO, PHOTOS } from "@/lib/site"
 
 /** Messages de l'API ramenés à des phrases claires */

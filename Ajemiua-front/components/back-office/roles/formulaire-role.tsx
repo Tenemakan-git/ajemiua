@@ -1,9 +1,9 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useEffect, useState } from "react"
 import { Bouton, CLASSE_SAISIE, Champ, PanneauFormulaire } from "@/components/back-office/ui"
 import { useToast } from "@/hooks/use-toast"
-import { RolesService } from "@/lib/api/roles"
 import type { Role } from "@/types"
 
 /** Création (role absent) ou renommage d'un rôle */
@@ -37,7 +37,7 @@ export function FormulaireRole({
     }
     setEnvoi(true)
     try {
-      const enregistre = role ? await RolesService.renommer(role.id, type) : await RolesService.creer(type)
+      const enregistre = role ? await api.roles.renommer(role.id, type) : await api.roles.creer(type)
       toast({ title: role ? "Rôle renommé" : "Rôle créé", description: `« ${enregistre.type} »` })
       onOuvertChange(false)
       onEnregistre(enregistre)

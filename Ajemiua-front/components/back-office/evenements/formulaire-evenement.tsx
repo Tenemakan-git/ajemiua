@@ -1,9 +1,9 @@
 "use client"
 
+import { api, urlMedia } from "@/lib/api"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { FileText, Link2, Loader2, Trash2, X } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
 import type { Evenement } from "@/types"
 import { cn } from "@/lib/utils"
 import {
@@ -170,7 +170,7 @@ export function FormulaireEvenement({
   useEffect(() => () => {
     if (urlAffiche) URL.revokeObjectURL(urlAffiche)
   }, [urlAffiche])
-  const afficheActuelle = urlAffiche ?? (!retirerAffiche && evenement?.media ? DataService.getMediaUrl(evenement.media) : null)
+  const afficheActuelle = urlAffiche ?? (!retirerAffiche && evenement?.media ? urlMedia(evenement.media) : null)
 
   const pdfsExistants = evenement?.type_resource === "pdf" ? (evenement.pdfs ?? []) : []
   const nbExistants = pdfsExistants.length || (evenement?.type_resource === "pdf" && evenement.fichier_resource_url ? 1 : 0)
@@ -193,8 +193,8 @@ export function FormulaireEvenement({
     try {
       const fd = versFormData(v, { evenement, affiche, retirerAffiche, fichiers })
       const resultat = evenement
-        ? await DataService.updateEvenement(evenement.id, fd)
-        : await DataService.createEvenement(fd)
+        ? await api.evenements.modifier(evenement.id, fd)
+        : await api.evenements.creer(fd)
       toast({
         title: evenement ? "Modifications enregistrées" : "Événement créé",
         description: evenement ? resultat.titre : "Les abonnés aux notifications sont prévenus.",

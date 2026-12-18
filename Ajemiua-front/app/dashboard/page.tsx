@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import Link from "next/link"
 import {
   CalendarPlus,
@@ -20,8 +21,6 @@ import { Avatar, Carte, Etiquette, LienBouton, MessageErreur, Squelette, TitreCa
 import { useAuth } from "@/contexts/AuthContext"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
-import { AdminService } from "@/lib/api/admin"
-import { DataService } from "@/lib/api/data"
 import { formater, jourISO } from "@/lib/dates"
 import { estPasse, parDate } from "@/lib/evenements"
 import type { Evenement, InscriptionEvenement, User } from "@/types"
@@ -48,7 +47,7 @@ function ilYa(iso?: string): string {
 }
 
 function NouveauxInscrits() {
-  const { donnees: membres, chargement, erreur, recharger } = useChargement<User[]>(() => AdminService.getAllUsers(), [])
+  const { donnees: membres, chargement, erreur, recharger } = useChargement<User[]>(() => api.membres.lister(), [])
   const annee = Number(formater(new Date(), { year: "numeric" }))
   const parMois = Array<number>(12).fill(0)
   for (const m of membres) {
@@ -159,7 +158,7 @@ function ActionsRapides() {
 
 function DernieresInscriptions({ evenements }: { evenements: Evenement[] }) {
   const { donnees, chargement, erreur, recharger } = useChargement<InscriptionEvenement[]>(
-    () => DataService.getInscriptionsEvenement(),
+    () => api.inscriptions.lister(),
     [],
   )
   const titres = new Map(evenements.map((e) => [e.id, e.titre]))
@@ -205,7 +204,7 @@ export default function TableauDeBord() {
   const { user } = useAuth()
   const { can } = usePermissions()
   const evenements = useChargement<Evenement[]>(
-    () => (can("events:read") ? DataService.getEvenements() : Promise.resolve([])),
+    () => (can("events:read") ? api.evenements.lister() : Promise.resolve([])),
     [],
     [can("events:read")],
   )

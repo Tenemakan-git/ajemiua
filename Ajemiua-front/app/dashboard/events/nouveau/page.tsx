@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useRouter } from "next/navigation"
 import { Lock } from "lucide-react"
 import { PageBureau } from "@/components/back-office/coque-bureau"
@@ -8,7 +9,6 @@ import { valeursInitiales } from "@/components/back-office/evenements/outils"
 import { LienBouton, MessageErreur, Squelette, Vide } from "@/components/back-office/ui"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
-import { DataService } from "@/lib/api/data"
 import type { Evenement } from "@/types"
 
 /** /dashboard/events/nouveau — `?copie=<id>` pré-remplit le formulaire avec un événement existant */
@@ -17,7 +17,7 @@ export default function NouvelEvenement({ searchParams }: { searchParams?: { cop
   const { can } = usePermissions()
   const idCopie = Number(searchParams?.copie) || null
   const copie = useChargement<Evenement | null>(
-    () => (idCopie && can("events:read") ? DataService.getEvenementById(idCopie) : Promise.resolve(null)),
+    () => (idCopie && can("events:read") ? api.evenements.detail(idCopie) : Promise.resolve(null)),
     null,
     [idCopie],
   )

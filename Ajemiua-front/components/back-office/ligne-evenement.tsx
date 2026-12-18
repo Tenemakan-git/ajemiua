@@ -1,7 +1,7 @@
 "use client"
 
+import { urlMedia } from "@/lib/api"
 import type { ReactNode } from "react"
-import { DataService } from "@/lib/api/data"
 import { debutEvenement, resumeEvenement } from "@/lib/evenements"
 import type { Evenement } from "@/types"
 import { cn } from "@/lib/utils"
@@ -31,7 +31,7 @@ export function LigneEvenement({
       {evenement.media && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={DataService.getMediaUrl(evenement.media)}
+          src={urlMedia(evenement.media)}
           alt=""
           className="hidden size-16 flex-none rounded-xl object-cover sm:block"
         />

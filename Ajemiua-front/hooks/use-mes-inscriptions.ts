@@ -1,8 +1,8 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useMemo } from "react"
 import { useChargement } from "@/hooks/use-chargement"
-import { DataService } from "@/lib/api/data"
 import { estPasse, parDate } from "@/lib/evenements"
 import type { Evenement, InscriptionEvenement } from "@/types"
 
@@ -13,13 +13,13 @@ export interface MaParticipation {
 
 async function chargerParticipations(): Promise<MaParticipation[]> {
   const [inscriptions, evenements] = await Promise.all([
-    DataService.getMyInscriptionsEvenement(),
-    DataService.getEvenements(),
+    api.inscriptions.miennes(),
+    api.evenements.lister(),
   ])
   const parId = new Map(evenements.map((e) => [e.id, e]))
   // Un événement absent de la liste (archivé, par exemple) est demandé à part
   const manquants = inscriptions.map((i) => i.evenement).filter((id) => !parId.has(id))
-  const complements = await Promise.allSettled([...new Set(manquants)].map((id) => DataService.getEvenementById(id)))
+  const complements = await Promise.allSettled([...new Set(manquants)].map((id) => api.evenements.detail(id)))
   for (const r of complements) if (r.status === "fulfilled") parId.set(r.value.id, r.value)
 
   return inscriptions.flatMap((inscription) => {

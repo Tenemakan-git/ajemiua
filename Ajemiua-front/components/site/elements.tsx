@@ -2,7 +2,6 @@ import type { ComponentProps, ReactNode } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { cva, type VariantProps } from "class-variance-authority"
-import { DataService } from "@/lib/api/data"
 import { formater, majuscule } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 
@@ -155,8 +154,7 @@ export function Photo({
 }
 
 /** Les photos du site commencent par /images/ ; les autres viennent de l'API */
-export const urlMedia = (chemin: string) =>
-  chemin.startsWith("/images/") ? chemin : DataService.getMediaUrl(chemin)
+export { urlMedia } from "@/lib/api/media"
 
 /** Petit calendrier éphéméride */
 export function BlocDate({ date, grand, className }: { date: string; grand?: boolean; className?: string }) {

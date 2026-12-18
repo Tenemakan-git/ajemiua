@@ -1,11 +1,11 @@
-import { DataService } from "@/lib/api/data"
+import { urlMedia } from "@/lib/api"
 import { debutEvenement } from "@/lib/evenements"
 import type { Evenement } from "@/types"
 
 /** Image de l'événement (photo du site, URL complète ou chemin de l'API) */
 export const imageEvenement = (e: Evenement): string | null => {
   if (!e.media) return null
-  return e.media.startsWith("/images/") ? e.media : DataService.getMediaUrl(e.media)
+  return e.media.startsWith("/images/") ? e.media : urlMedia(e.media)
 }
 
 export const urlPartage = (e: Evenement) => `${window.location.origin}/evenements#evt-${e.id}`
@@ -96,7 +96,7 @@ export function supportsEvenement(e: Evenement): Support[] {
     supports.push({
       titre: pdfs.length > 1 ? `${e.titre} · document ${i + 1}` : `${e.titre} · PDF`,
       detail: "PDF",
-      url: DataService.getMediaUrl(p.fichier_url || p.fichier),
+      url: urlMedia(p.fichier_url || p.fichier),
       lien: false,
     }),
   )
@@ -104,7 +104,7 @@ export function supportsEvenement(e: Evenement): Support[] {
     supports.push({
       titre: `${e.titre} · PDF`,
       detail: "PDF",
-      url: DataService.getMediaUrl((e.fichier_resource_url || e.fichier_resource) as string),
+      url: urlMedia((e.fichier_resource_url || e.fichier_resource) as string),
       lien: false,
     })
   }

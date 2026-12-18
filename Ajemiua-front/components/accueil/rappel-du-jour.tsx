@@ -1,9 +1,9 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useEffect, useState, type ReactNode } from "react"
 import { Bouton } from "@/components/site/elements"
 import { useMaintenant } from "@/hooks/use-maintenant"
-import { DataService } from "@/lib/api/data"
 import { formater } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import type { RappelIslamique } from "@/types"
@@ -109,7 +109,7 @@ export function RappelDuJour() {
 
   useEffect(() => {
     let annule = false
-    DataService.getPublicRappelsIslamiques().then(
+    api.rappels.listerPublic().then(
       (liste) => {
         const publies = liste.filter((r) => r.contenu_arabe || r.traduction).map(depuisApi)
         if (!annule && publies.length) setRappels(publies)

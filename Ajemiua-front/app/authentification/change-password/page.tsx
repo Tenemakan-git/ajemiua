@@ -1,5 +1,6 @@
 "use client"
 
+import { destinationApresConnexion } from "@/lib/api"
 import { useEffect } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
@@ -9,7 +10,6 @@ import {
   MOT_DE_PASSE_PAR_DEFAUT,
 } from "@/components/back-office/connexion/formulaire-mot-de-passe"
 import { useAuth } from "@/contexts/AuthContext"
-import { destinationApresConnexion } from "@/lib/api/membre"
 import { PHOTOS } from "@/lib/site"
 
 /** Changement de mot de passe, obligatoire à la première connexion */

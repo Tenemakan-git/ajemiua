@@ -1,5 +1,6 @@
 "use client"
 
+import { api, urlMedia } from "@/lib/api"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Image from "next/image"
 import { Card, CardContent } from "@/components/ui/card"
@@ -21,7 +22,6 @@ import {
   Headphones,
   BookOpen,
 } from "lucide-react"
-import { DataService } from "@/lib/api/data"
 import type { RessourceIslamique } from "@/types"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
@@ -58,7 +58,7 @@ export function ResourcesLibrarySection() {
     try {
       setIsLoading(true)
       setError(null)
-      const data = await DataService.getRessourcesIslamiques()
+      const data = await api.ressources.listerPublic()
       const published = data.filter((r) => (r.statut || "publie") === "publie")
       setResources(published)
     } catch (err: unknown) {
@@ -138,7 +138,7 @@ export function ResourcesLibrarySection() {
       const hasFilesInfo = Boolean(resource.fichier) || Boolean(resource.files?.length)
       if (hasFilesInfo) return resource
 
-      const detail = await DataService.getRessourceIslamique(resource.id)
+      const detail = await api.ressources.detailPublic(resource.id)
       setResourceDetails((prev) => ({ ...prev, [resource.id]: detail }))
       return detail
     },
@@ -151,7 +151,7 @@ export function ResourcesLibrarySection() {
 
       const firstFile = enriched.files?.[0]?.fichier || enriched.fichier
       if (firstFile) {
-        window.open(DataService.getMediaUrl(firstFile), "_blank")
+        window.open(urlMedia(firstFile), "_blank")
         return
       }
       if ((enriched.contenu || "").trim()) {
@@ -171,7 +171,7 @@ export function ResourcesLibrarySection() {
   }
 
   const openFile = (path: string) => {
-    window.open(DataService.getMediaUrl(path), "_blank")
+    window.open(urlMedia(path), "_blank")
   }
 
   const preloadFiles = useCallback(
@@ -179,7 +179,7 @@ export function ResourcesLibrarySection() {
       if (resourceDetails[resource.id]) return
       try {
         setLoadingFilesForId(resource.id)
-        const detail = await DataService.getRessourceIslamique(resource.id)
+        const detail = await api.ressources.detailPublic(resource.id)
         setResourceDetails((prev) => ({ ...prev, [resource.id]: detail }))
       } finally {
         setLoadingFilesForId((prev) => (prev === resource.id ? null : prev))
@@ -311,7 +311,7 @@ export function ResourcesLibrarySection() {
                   const coverSrc = resource.image_couverture
                     ? resource.image_couverture.startsWith("http")
                       ? resource.image_couverture
-                      : DataService.getMediaUrl(resource.image_couverture)
+                      : urlMedia(resource.image_couverture)
                     : null
 
                   const coverTheme = (() => {

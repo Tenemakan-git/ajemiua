@@ -1,9 +1,9 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useState } from "react"
 import { Info } from "lucide-react"
 import { Bouton, CLASSE_SAISIE, Champ, MessageErreur, PanneauFormulaire } from "@/components/back-office/ui"
-import { AdminService } from "@/lib/api/admin"
 import type { Role, User } from "@/types"
 import { CarteIdentifiants } from "./carte-identifiants"
 import { ChampsIdentite, IDENTITE_VIDE, verifierIdentite, type Identite } from "./champs-identite"
@@ -55,7 +55,7 @@ export function PanneauCreation({
     setEnvoi(true)
     setErreur(null)
     try {
-      const resultat = (await AdminService.createUser({
+      const resultat = (await api.membres.creer({
         nom: valeurs.nom.trim(),
         prenom: valeurs.prenom.trim(),
         telephone: valeurs.telephone.trim(),
@@ -68,7 +68,7 @@ export function PanneauCreation({
         // Le rôle « étudiant » est donné à la création : on y ajoute le rôle choisi
         const ids = Array.from(new Set([...rolesDe(membre).map((r) => r.id), Number(roleId)]))
         try {
-          membre = await AdminService.updateUser(membre.id, { roles_ids: ids })
+          membre = await api.membres.modifier(membre.id, { roles_ids: ids })
         } catch (err) {
           setErreur(`Compte créé, mais le rôle n'a pas pu être attribué : ${err instanceof Error ? err.message : "erreur"}`)
         }

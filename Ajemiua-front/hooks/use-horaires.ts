@@ -1,5 +1,5 @@
+import { api } from "@/lib/api"
 import { useEffect, useState } from "react"
-import { DataService } from "@/lib/api/data"
 import { EXEMPLES_ACTIFS, HORAIRES_EXEMPLE } from "@/lib/exemples"
 import type { Horaires } from "@/lib/prayer/horaires"
 
@@ -16,7 +16,7 @@ let requete: Promise<Horaires> | null = null
 
 async function charger(): Promise<Horaires> {
   try {
-    const d = await DataService.getPrayerTimesCurrent()
+    const d = await api.horaires.actuels()
     const lire = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 5) : "--:--")
     const horaires: Horaires = {
       fajr: lire(d?.fajr),

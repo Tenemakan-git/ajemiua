@@ -1,5 +1,6 @@
 "use client"
 
+import { api, urlMedia } from "@/lib/api"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Newspaper, Plus, SearchX } from "lucide-react"
 import { ConfirmationSuppression, DeclencheurNouveau, useActionContenu, useSuppression } from "@/components/back-office/contenus/actions"
@@ -30,7 +31,6 @@ import {
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
 import { formater, jourISO } from "@/lib/dates"
 import type { Actualite } from "@/types"
 
@@ -78,9 +78,9 @@ const depuis = (a: Actualite): Formulaire => ({
 function pdfsExistants(a: Actualite | null): FichierExistant[] {
   if (!a || a.type_resource !== "pdf") return []
   if (a.pdfs?.length)
-    return a.pdfs.map((p, i) => ({ nom: `Pièce jointe ${i + 1}`, href: DataService.getMediaUrl(p.fichier_url || p.fichier) }))
+    return a.pdfs.map((p, i) => ({ nom: `Pièce jointe ${i + 1}`, href: urlMedia(p.fichier_url || p.fichier) }))
   const unique = a.fichier_resource_url || a.fichier_resource
-  return unique ? [{ nom: "Pièce jointe", href: DataService.getMediaUrl(unique) }] : []
+  return unique ? [{ nom: "Pièce jointe", href: urlMedia(unique) }] : []
 }
 
 const dateCourte = (iso?: string) => formater(iso, { day: "2-digit", month: "short" }).replace(".", "")
@@ -158,7 +158,7 @@ function EditeurActualite({
       fd.append("lien_resource", "")
     }
     const r = await executer(
-      () => (actualite ? DataService.updateActualite(actualite.id, fd) : DataService.createActualite(fd)),
+      () => (actualite ? api.actualites.modifier(actualite.id, fd) : api.actualites.creer(fd)),
       edition ? "Actualité enregistrée" : "Actualité publiée",
     )
     if (r.ok) onEnregistree(r.valeur)
@@ -169,7 +169,7 @@ function EditeurActualite({
     const fd = new FormData()
     fd.append("archived", actualite.archived ? "false" : "true")
     const r = await executer(
-      () => DataService.updateActualite(actualite.id, fd),
+      () => api.actualites.modifier(actualite.id, fd),
       actualite.archived ? undefined : "Actualité archivée",
     )
     if (!r.ok) return
@@ -295,7 +295,7 @@ function EditeurActualite({
         <ChoixImage
           label="Image"
           requis={!edition}
-          existante={actualite?.media ? DataService.getMediaUrl(actualite.media) : null}
+          existante={actualite?.media ? urlMedia(actualite.media) : null}
           fichier={image}
           onFichier={setImage}
           erreur={erreurs.image}
@@ -356,7 +356,7 @@ export default function PageActualites() {
   const { can } = usePermissions()
   const lecture = can("news:read")
   const { donnees, chargement, erreur, recharger } = useChargement<Actualite[]>(
-    () => (lecture ? DataService.getActualites() : Promise.resolve([])),
+    () => (lecture ? api.actualites.lister() : Promise.resolve([])),
     [],
     [lecture],
   )
@@ -384,7 +384,7 @@ export default function PageActualites() {
   }, [])
 
   const suppression = useSuppression<Actualite>({
-    supprimer: (cibles) => Promise.all(cibles.map((a) => DataService.deleteActualite(a.id))),
+    supprimer: (cibles) => Promise.all(cibles.map((a) => api.actualites.supprimer(a.id))),
     succes: () => "Actualité supprimée",
     apres: () => {
       setSelectionId(null)
@@ -443,7 +443,7 @@ export default function PageActualites() {
                     setSelectionId(a.id)
                     setDemande((d) => d + 1)
                   }}
-                  debut={<Vignette src={a.media ? DataService.getMediaUrl(a.media) : null} />}
+                  debut={<Vignette src={a.media ? urlMedia(a.media) : null} />}
                   titre={a.titre}
                   meta={
                     <>

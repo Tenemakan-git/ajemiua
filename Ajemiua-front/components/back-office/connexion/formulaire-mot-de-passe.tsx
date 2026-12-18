@@ -1,8 +1,8 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useState, type ReactNode } from "react"
 import { Check } from "lucide-react"
-import { AuthService } from "@/lib/api/auth"
 import { cn } from "@/lib/utils"
 import type { User } from "@/types"
 import { Bouton, Champ, MessageErreur } from "../ui"
@@ -104,7 +104,7 @@ export function FormulaireMotDePasse({
     if (nouveau === ancien) return setErreur("Le nouveau mot de passe doit être différent de l'actuel.")
     setEnvoi(true)
     try {
-      await AuthService.changePassword({ old_password: ancien, new_password: nouveau })
+      await api.auth.changerMotDePasse({ old_password: ancien, new_password: nouveau })
       setAncien("")
       setNouveau("")
       setConfirmation("")

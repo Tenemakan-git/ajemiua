@@ -1,7 +1,7 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useEffect, useRef, useState } from "react"
-import { DataService } from "@/lib/api/data"
 import { useToast } from "@/hooks/use-toast"
 import { ToastAction } from "@/components/ui/toast"
 
@@ -81,7 +81,7 @@ export function AdhanAudioTrigger() {
 
     const load = async () => {
       try {
-        const data: unknown = await DataService.getPrayerTimesCurrent()
+        const data: unknown = await api.horaires.actuels()
         const normalized = normalizePrayerTimes(data)
         if (!cancelled) setPrayerTimes(normalized)
       } catch {

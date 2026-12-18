@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { CalendarX, Copy, ExternalLink, Lock, Trash2 } from "lucide-react"
@@ -11,7 +12,6 @@ import { SuppressionEvenement } from "@/components/back-office/evenements/suppre
 import { Bouton, LienBouton, MessageErreur, Squelette, Vide } from "@/components/back-office/ui"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
-import { DataService } from "@/lib/api/data"
 import { lienEvenement } from "@/lib/evenements"
 import type { Evenement, InscriptionEvenement } from "@/types"
 
@@ -22,12 +22,12 @@ export default function EditionEvenement({ params }: { params: { id: string } })
   const peutLire = can("events:read")
 
   const evenement = useChargement<Evenement | null>(
-    () => (peutLire && id ? DataService.getEvenementById(id) : Promise.resolve(null)),
+    () => (peutLire && id ? api.evenements.detail(id) : Promise.resolve(null)),
     null,
     [id, peutLire],
   )
   const inscrits = useChargement<InscriptionEvenement[]>(
-    () => (peutLire && id ? DataService.getInscriptionsEvenement(id) : Promise.resolve([])),
+    () => (peutLire && id ? api.inscriptions.lister(id) : Promise.resolve([])),
     [],
     [id, peutLire],
   )

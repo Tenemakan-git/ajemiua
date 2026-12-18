@@ -1,10 +1,10 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useMemo, useState } from "react"
 import { Download, Trash2, Users } from "lucide-react"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
 import type { InscriptionEvenement } from "@/types"
 import {
   Avatar,
@@ -111,7 +111,7 @@ export function ListeInscrits({
     if (!aSupprimer) return
     setSuppression(true)
     try {
-      await DataService.deleteInscriptionEvenement(aSupprimer.id)
+      await api.inscriptions.supprimer(aSupprimer.id)
       onSupprime(aSupprimer.id)
       toast({ title: "Inscription supprimée", description: nomInscrit(aSupprimer) })
       setASupprimer(null)

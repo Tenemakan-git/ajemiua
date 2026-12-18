@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useMemo } from "react"
 import { Application } from "@/components/accueil/application"
 import { Bibliotheque } from "@/components/accueil/bibliotheque"
@@ -12,16 +13,15 @@ import { InstallPromptBanner } from "@/components/pwa/install-prompt-banner"
 import { JourEnPrieres } from "@/components/site/jour-en-prieres"
 import { Rejoindre } from "@/components/site/rejoindre"
 import { useDonnees } from "@/hooks/use-donnees"
-import { DataService } from "@/lib/api/data"
 import { chargerEvenements, estPasse, parDate } from "@/lib/evenements"
 import { ACTUALITES_EXEMPLE, EVENEMENTS_EXEMPLE, GALERIE_EXEMPLE, RESSOURCES_EXEMPLE } from "@/lib/exemples"
 import { chargerRessources } from "@/lib/ressources"
 
 const chargerActualites = async () => {
-  const toutes = await DataService.getActualites()
+  const toutes = await api.actualites.lister()
   return toutes.filter((a) => !a.archived).sort((a, b) => b.date.localeCompare(a.date))
 }
-const chargerGalerie = () => DataService.getGalerieMedia()
+const chargerGalerie = () => api.galerie.listerPublic()
 
 export default function HomePage() {
   const evenements = useDonnees(chargerEvenements, EVENEMENTS_EXEMPLE)

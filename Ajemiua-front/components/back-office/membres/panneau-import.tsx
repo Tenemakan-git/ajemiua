@@ -1,9 +1,9 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useState } from "react"
 import { CheckCircle2, Download, FileSpreadsheet, FileText, X } from "lucide-react"
 import { Bouton, Etiquette, MessageErreur, PanneauFormulaire, ZoneDepot } from "@/components/back-office/ui"
-import { AdminService } from "@/lib/api/admin"
 import { MOT_DE_PASSE_DEFAUT, exporterAccesPdf, telechargerModeleImport, type MembreCree } from "./outils"
 
 interface ResultatImport {
@@ -51,7 +51,7 @@ export function PanneauImport({
     setEnvoi(true)
     setErreur(null)
     try {
-      const r = (await AdminService.importUsers(fichier)) as ResultatImport
+      const r = (await api.membres.importer(fichier)) as ResultatImport
       setResultat(r)
       onImporte()
     } catch (err) {

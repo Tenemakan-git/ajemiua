@@ -1,9 +1,9 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useState } from "react"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
 import type { Evenement } from "@/types"
 
 /** Confirmation puis suppression d'un événement (avec ses supports et ses inscriptions) */
@@ -23,7 +23,7 @@ export function SuppressionEvenement({
     if (!evenement) return
     setEnvoi(true)
     try {
-      await DataService.deleteEvenement(evenement.id)
+      await api.evenements.supprimer(evenement.id)
       toast({ title: "Événement supprimé", description: evenement.titre })
       onSupprime(evenement)
       onFermer()

@@ -1,12 +1,12 @@
 "use client"
 
+import { api, urlMedia } from "@/lib/api"
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { ChevronDown, Download, Loader2, Search } from "lucide-react"
 import { Bouton, FilAriane, Message, NoteExemple, Pastille, Surtitre } from "@/components/site/elements"
 import { useDonnees } from "@/hooks/use-donnees"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
 import { RESSOURCES_EXEMPLE } from "@/lib/exemples"
 import { CATEGORIES, chargerRessources, nomCategorie, type Categorie } from "@/lib/ressources"
 import { cn } from "@/lib/utils"
@@ -110,9 +110,9 @@ export function Bibliotheque() {
     const fenetre = window.open("", "_blank")
     setOuverture(r.id)
     try {
-      const detail = r.files?.length || r.fichier ? r : await DataService.getRessourceIslamique(r.id)
+      const detail = r.files?.length || r.fichier ? r : await api.ressources.detailPublic(r.id)
       const fichier = detail.files?.find((f) => f.fichier)?.fichier || detail.fichier
-      const adresse = fichier ? DataService.getMediaUrl(fichier) : detail.url
+      const adresse = fichier ? urlMedia(fichier) : detail.url
       if (!adresse) throw new Error("Aucun fichier")
       if (fenetre) fenetre.location.href = adresse
       else window.location.href = adresse

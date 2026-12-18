@@ -1,11 +1,11 @@
 "use client"
 
+import { api, urlMedia } from "@/lib/api"
 import { useCallback, useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Download, Eye, Loader2 } from "lucide-react"
-import { DataService } from "@/lib/api/data"
 import type { RessourceIslamique } from "@/types"
 
 export function FeaturedResourcesSection() {
@@ -19,7 +19,7 @@ export function FeaturedResourcesSection() {
     const fetchRessources = async () => {
       try {
         setIsLoading(true)
-        const data = await DataService.getRessourcesIslamiques()
+        const data = await api.ressources.listerPublic()
         const featured = data
           .filter((r) => (r.statut || "publie") === "publie")
           .filter((r) => Boolean(r.is_featured))
@@ -42,7 +42,7 @@ export function FeaturedResourcesSection() {
       const hasFilesInfo = Boolean(resource.fichier) || Boolean(resource.files?.length)
       if (hasFilesInfo) return resource
 
-      const detail = await DataService.getRessourceIslamique(resource.id)
+      const detail = await api.ressources.detailPublic(resource.id)
       setResourceDetails((prev) => ({ ...prev, [resource.id]: detail }))
       return detail
     },
@@ -58,7 +58,7 @@ export function FeaturedResourcesSection() {
       }
       const firstFile = enriched.files?.[0]?.fichier || enriched.fichier
       if (firstFile) {
-        window.open(DataService.getMediaUrl(firstFile), "_blank")
+        window.open(urlMedia(firstFile), "_blank")
         return
       }
     },
@@ -71,7 +71,7 @@ export function FeaturedResourcesSection() {
       const firstFile = enriched.files?.[0]?.fichier || enriched.fichier
       if (!firstFile) return
       const link = document.createElement("a")
-      link.href = DataService.getMediaUrl(firstFile)
+      link.href = urlMedia(firstFile)
       link.download = enriched.titre
       link.click()
     },

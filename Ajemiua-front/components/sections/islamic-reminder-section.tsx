@@ -1,9 +1,9 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useState, useEffect } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { BookOpen, Quote, Loader2 } from "lucide-react"
-import { DataService } from "@/lib/api/data"
 import type { RappelIslamique } from "@/types"
 import { motion } from "framer-motion"
 import { FadeIn } from "@/components/animations/fade-in"
@@ -52,7 +52,7 @@ export function IslamicReminderSection() {
     const load = async () => {
       try {
         setIsLoading(true)
-        const apiReminders = await DataService.getPublicRappelsIslamiques()
+        const apiReminders = await api.rappels.listerPublic()
         if (!apiReminders.length) {
           const randomIndex = Math.floor(Math.random() * islamicReminders.length)
           setCurrentReminder(islamicReminders[randomIndex])

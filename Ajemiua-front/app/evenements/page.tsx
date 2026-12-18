@@ -1,5 +1,6 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDown, FileText, Link2, MapPin, Search } from "lucide-react"
 import { Footer } from "@/components/layout/footer"
@@ -12,7 +13,6 @@ import { Bouton, Khatam, Message, MotifKhatam, NoteExemple, Pastille, Photo, Sur
 import { useAuth } from "@/contexts/AuthContext"
 import { useDonnees } from "@/hooks/use-donnees"
 import { useToast } from "@/hooks/use-toast"
-import { DataService } from "@/lib/api/data"
 import { dateCourte, moisAnnee } from "@/lib/dates"
 import { chargerEvenements, debutEvenement, estPasse, parDate } from "@/lib/evenements"
 import { EVENEMENTS_EXEMPLE } from "@/lib/exemples"
@@ -62,7 +62,7 @@ export default function EvenementsPage() {
       setInscritsIds(new Set())
       return
     }
-    DataService.getMyInscriptionsEvenement().then(
+    api.inscriptions.miennes().then(
       (mine) => setInscritsIds(new Set(mine.map((i) => i.evenement))),
       () => undefined, // l'agenda reste utilisable sans l'état « inscrit »
     )
@@ -158,7 +158,7 @@ export default function EvenementsPage() {
     }
     try {
       setEnvoi(true)
-      await DataService.createInscriptionEvenement({
+      await api.inscriptions.inscrire({
         evenement: aInscrire.id,
         nom_complet: user ? undefined : nom,
         email: user ? undefined : email,
