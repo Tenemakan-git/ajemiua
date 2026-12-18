@@ -4,7 +4,7 @@
  * Briques communes du back-office (espace bureau et Mon espace).
  * Chaque écran les compose : ne pas recopier ces styles dans les pages.
  */
-import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import Link from "next/link"
 import { AlertCircle, Check, Search, Upload, type LucideIcon } from "lucide-react"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -119,6 +119,15 @@ export interface Onglet<C extends string> {
   nombre?: number
 }
 
+/** Boutons au bas d'une carte de formulaire (p-5 sm:p-[26px]) ; restent visibles quand on défile */
+export function PiedFormulaire({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-wrap items-center justify-end gap-2.5 rounded-b-[22px] border-t border-[#EEF2EF] bg-white px-5 py-3.5 sm:-mx-[26px] sm:-mb-[26px] sm:px-[26px]">
+      {children}
+    </div>
+  )
+}
+
 /** Onglets en pastille ; sur téléphone ils restent sur une ligne qui défile */
 export function Onglets<C extends string>({
   onglets,
@@ -133,12 +142,20 @@ export function Onglets<C extends string>({
   label: string
   className?: string
 }) {
+  // Sur téléphone la barre défile : l'onglet actif reste visible
+  const barre = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const b = barre.current
+    const o = b?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (b && o) b.scrollLeft = o.offsetLeft - b.offsetLeft - 5
+  }, [actif])
   return (
     <div
+      ref={barre}
       role="tablist"
       aria-label={label}
       className={cn(
-        "flex w-full max-w-full gap-1.5 overflow-x-auto rounded-2xl border border-trait bg-white p-[5px] [scrollbar-width:none] sm:w-fit sm:flex-wrap sm:rounded-full",
+        "flex w-full max-w-full gap-1.5 overflow-x-auto rounded-2xl border border-trait bg-white p-[5px] [scrollbar-width:none] sm:w-fit sm:flex-wrap sm:rounded-[26px]",
         className,
       )}
     >

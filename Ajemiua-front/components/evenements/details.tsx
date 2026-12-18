@@ -4,7 +4,7 @@ import { CalendarPlus, Check, Clock, FileText, Link2, MapPin, Share2, Users, X }
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Bouton, Photo } from "@/components/site/elements"
 import { dateLongue } from "@/lib/dates"
-import { debutEvenement, estPasse, horaireEvenement } from "@/lib/evenements"
+import { debutEvenement, estPasse, horaireEvenement, inscriptionImpossible, LIBELLE_INSCRIPTION_IMPOSSIBLE, placesRestantes } from "@/lib/evenements"
 import type { Evenement } from "@/types"
 import { imageEvenement, lienCarte, supportsEvenement } from "./outils"
 
@@ -110,9 +110,14 @@ export function Details({
                       <Check className="size-4" aria-hidden="true" />
                       Vous êtes inscrit
                     </span>
+                  ) : inscriptionImpossible(e) ? (
+                    <span className="inline-flex min-h-[52px] items-center rounded-full bg-brume px-6 text-[15px] font-bold text-gris">
+                      {LIBELLE_INSCRIPTION_IMPOSSIBLE[inscriptionImpossible(e)!]}
+                    </span>
                   ) : (
                     <Bouton onClick={() => onInscrire(e)}>S’inscrire</Bouton>
                   ))}
+                {!passe && placesRestantes(e) && <span className="text-sm text-gris">{placesRestantes(e)}</span>}
                 {!passe && (
                   <Bouton variante="discret" onClick={() => onAgenda(e)}>
                     <CalendarPlus className="size-[18px]" aria-hidden="true" />

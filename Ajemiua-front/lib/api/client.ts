@@ -139,8 +139,8 @@ export const http = {
     requete<T>(chemin, { ...options, methode: "PATCH", corps }),
   put: <T>(chemin: string, corps?: unknown, options?: Omit<OptionsRequete, "methode" | "corps">) =>
     requete<T>(chemin, { ...options, methode: "PUT", corps }),
-  delete: (chemin: string, options?: Omit<OptionsRequete, "methode" | "corps">) =>
-    requete<void>(chemin, { ...options, methode: "DELETE" }),
+  delete: <T = void>(chemin: string, options?: Omit<OptionsRequete, "methode" | "corps">) =>
+    requete<T>(chemin, { ...options, methode: "DELETE" }),
 }
 
 /** Fabrique les opérations CRUD d'une ressource REST `/api/<nom>/` */

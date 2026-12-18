@@ -2,7 +2,7 @@
 
 import { Check, Clock, MapPin, Users } from "lucide-react"
 import { BlocDate, Photo } from "@/components/site/elements"
-import { debutEvenement, horaireEvenement } from "@/lib/evenements"
+import { debutEvenement, horaireEvenement, inscriptionImpossible, LIBELLE_INSCRIPTION_IMPOSSIBLE, placesRestantes } from "@/lib/evenements"
 import { cn } from "@/lib/utils"
 import type { Evenement } from "@/types"
 import { imageEvenement } from "./outils"
@@ -23,6 +23,8 @@ export function CarteEvenement({
 }) {
   const image = imageEvenement(e)
   const inscrits = e.inscriptions_count ?? 0
+  const impossible = inscriptionImpossible(e)
+  const restantes = placesRestantes(e)
   return (
     <article
       id={`evt-${e.id}`}
@@ -65,7 +67,13 @@ export function CarteEvenement({
         <div className="mt-auto flex min-h-[61px] items-center justify-between gap-2.5 border-t border-trait pt-4">
           <span className="inline-flex items-center gap-2 text-sm text-gris">
             <Users className="size-4" aria-hidden="true" />
-            {inscrits > 0 ? `${inscrits} inscrit${inscrits > 1 ? "s" : ""}` : passe ? "Terminé" : "Inscriptions ouvertes"}
+            {!passe && restantes
+              ? restantes
+              : inscrits > 0
+                ? `${inscrits} inscrit${inscrits > 1 ? "s" : ""}`
+                : passe
+                  ? "Terminé"
+                  : "Inscriptions ouvertes"}
           </span>
           {passe ? (
             <span className="text-sm font-bold text-vert">Voir le détail</span>
@@ -73,6 +81,10 @@ export function CarteEvenement({
             <span className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bleu-pale px-[18px] text-sm font-bold text-surtitre">
               <Check className="size-4" aria-hidden="true" />
               Inscrit
+            </span>
+          ) : impossible ? (
+            <span className="inline-flex min-h-11 items-center rounded-full bg-brume px-[18px] text-sm font-bold text-gris">
+              {LIBELLE_INSCRIPTION_IMPOSSIBLE[impossible]}
             </span>
           ) : (
             <button

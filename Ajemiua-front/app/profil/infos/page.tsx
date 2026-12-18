@@ -3,11 +3,11 @@
 import { api, ErreurApi } from "@/lib/api"
 import { useState } from "react"
 import { CreditCard, Lock, LogOut } from "lucide-react"
+import { ChoixPhoto } from "@/components/back-office/choix-photo"
 import { FormulaireMotDePasse } from "@/components/back-office/connexion/formulaire-mot-de-passe"
 import { TitreEspace, useEspaceMembre } from "@/components/back-office/membre/coque-membre"
 import { NotificationsPush } from "@/components/back-office/membre/notifications-push"
 import {
-  Avatar,
   Bouton,
   CLASSE_SAISIE,
   Carte,
@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils"
 // Longueurs maximales acceptées par l'API (PATCH /user/)
 const MAX_NOM = 15
 const MAX_TELEPHONE = 15
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const GENRES: Record<string, string> = { M: "Homme", F: "Femme" }
 
@@ -41,10 +42,47 @@ function ChampFixe({ label, valeur, aide }: { label: string; valeur?: string | n
   )
 }
 
+/** Photo de profil : envoyée dès qu'elle est choisie */
+function PhotoProfil({ nom }: { nom: string }) {
+  const { user } = useEspaceMembre()
+  const { refreshUser } = useAuth()
+  const [envoi, setEnvoi] = useState(false)
+  const [erreur, setErreur] = useState<string | null>(null)
+
+  const appliquer = async (action: () => Promise<unknown>) => {
+    setEnvoi(true)
+    setErreur(null)
+    try {
+      await action()
+      await refreshUser()
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "La photo n'a pas pu être enregistrée.")
+    } finally {
+      setEnvoi(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <ChoixPhoto
+        nom={nom}
+        photo={user.photo}
+        taille={120}
+        enCours={envoi}
+        onErreur={setErreur}
+        onChoisir={(f) => appliquer(() => api.auth.changerPhoto(f))}
+        onRetirer={() => appliquer(() => api.auth.retirerPhoto())}
+        className="flex-col text-center [&>span:last-of-type]:items-center"
+      />
+      {erreur && <MessageErreur>{erreur}</MessageErreur>}
+    </div>
+  )
+}
+
 function InformationsPersonnelles() {
   const { user } = useEspaceMembre()
   const { refreshUser } = useAuth()
-  const initial = { prenom: user.prenom ?? "", nom: user.nom ?? "", telephone: user.telephone ?? "" }
+  const initial = { prenom: user.prenom ?? "", nom: user.nom ?? "", telephone: user.telephone ?? "", email: user.email ?? "" }
   const [valeurs, setValeurs] = useState(initial)
   const [envoi, setEnvoi] = useState(false)
   const [erreurs, setErreurs] = useState<Record<string, string>>({})
@@ -62,10 +100,16 @@ function InformationsPersonnelles() {
     e.preventDefault()
     setErreur(null)
     setEnregistre(false)
-    const donnees = { prenom: valeurs.prenom.trim(), nom: valeurs.nom.trim(), telephone: valeurs.telephone.trim() }
+    const donnees = {
+      prenom: valeurs.prenom.trim(),
+      nom: valeurs.nom.trim(),
+      telephone: valeurs.telephone.trim(),
+      email: valeurs.email.trim() || null,
+    }
     const manquants: Record<string, string> = {}
     if (!donnees.prenom) manquants.prenom = "Le prénom est obligatoire."
     if (!donnees.nom) manquants.nom = "Le nom est obligatoire."
+    if (donnees.email && !EMAIL.test(donnees.email)) manquants.email = "Adresse e-mail invalide."
     setErreurs(manquants)
     if (Object.keys(manquants).length) return
     setEnvoi(true)
@@ -136,6 +180,22 @@ function InformationsPersonnelles() {
               />
             )}
           </Champ>
+          <Champ label="E-mail" erreur={erreurs.email} aide="Facultatif : pour que le bureau puisse t'écrire.">
+            {(id) => (
+              <input
+                id={id}
+                type="email"
+                inputMode="email"
+                value={valeurs.email}
+                onChange={changer("email")}
+                maxLength={254}
+                autoComplete="email"
+                aria-invalid={Boolean(erreurs.email)}
+                disabled={envoi}
+                className={CLASSE_SAISIE}
+              />
+            )}
+          </Champ>
         </div>
         {erreur && (
           <div className="mt-5">
@@ -180,7 +240,7 @@ export default function MonProfil() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-7">
         <Carte className="p-6 text-center sm:p-7">
-          <Avatar nom={nom} taille={120} className="mx-auto" />
+          <PhotoProfil nom={nom} />
           <p className="mt-3.5 font-serif text-[26px] font-medium text-encre">{nom}</p>
           {user.filiere && <p className="mt-1 text-sm text-gris">{user.filiere}</p>}
           <div className="mt-3.5 flex flex-wrap justify-center gap-2">

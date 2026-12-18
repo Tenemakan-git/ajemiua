@@ -1,10 +1,11 @@
 "use client"
 
-import { api } from "@/lib/api"
+import { api, messageErreur } from "@/lib/api"
 import { useMemo, useState } from "react"
 import { Download, Trash2, Users } from "lucide-react"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useToast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
 import type { InscriptionEvenement } from "@/types"
 import {
   Avatar,
@@ -19,67 +20,17 @@ import {
   Vide,
   type Colonne,
 } from "../ui"
+import { EtiquettePresence } from "./pointage"
 import { dateInscription, exporterInscritsCsv, nomInscrit, telephoneInscrit } from "./outils"
 
-/** Petite carte de synthèse : nombre d'inscrits, membres / invités, export CSV */
-export function ResumeInscriptions({
-  inscrits,
-  chargement,
-  titreEvenement,
-}: {
-  inscrits: InscriptionEvenement[]
-  chargement: boolean
-  titreEvenement: string
-}) {
-  const membres = inscrits.filter((i) => !!i.user).length
-  const invites = inscrits.length - membres
-  return (
-    <Carte className="flex flex-col gap-3.5 p-5">
-      <h2 className="text-base font-bold text-encre">Inscriptions</h2>
-      {chargement ? (
-        <Squelette lignes={2} />
-      ) : (
-        <>
-          <p className="flex items-baseline gap-2">
-            <span className="font-serif text-[44px] leading-none text-encre">{inscrits.length}</span>
-            <span className="text-sm text-texte">inscrit{inscrits.length > 1 ? "s" : ""}</span>
-          </p>
-          <p className="flex flex-wrap gap-4 text-[13px] text-texte">
-            <span>
-              {membres} membre{membres > 1 ? "s" : ""}
-            </span>
-            <span>
-              {invites} invité{invites > 1 ? "s" : ""}
-            </span>
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Bouton
-              variante="discret"
-              taille="sm"
-              className="min-h-10"
-              disabled={inscrits.length === 0}
-              onClick={() => exporterInscritsCsv(inscrits, titreEvenement)}
-            >
-              <Download className="size-4" strokeWidth={1.9} aria-hidden="true" />
-              Exporter (CSV)
-            </Bouton>
-            <a href="#inscrits" className="inline-flex min-h-10 items-center px-2 text-sm font-bold text-vert hover:text-surtitre">
-              Voir la liste
-            </a>
-          </div>
-        </>
-      )}
-    </Carte>
-  )
-}
-
-/** Tableau des inscrits d'un événement (ancre #inscrits), avec recherche et suppression */
+/** Tableau des inscrits d'un événement avec recherche et suppression */
 export function ListeInscrits({
   inscrits,
   chargement,
   erreur,
   onRecharger,
   onSupprime,
+  onPresence,
   peutSupprimer,
   titreEvenement,
 }: {
@@ -88,6 +39,8 @@ export function ListeInscrits({
   erreur: string | null
   onRecharger: () => void
   onSupprime: (id: number) => void
+  /** absent = présences en lecture seule */
+  onPresence?: (i: InscriptionEvenement) => void
   peutSupprimer: boolean
   titreEvenement: string
 }) {
@@ -103,7 +56,7 @@ export function ListeInscrits({
     )
     if (!q) return tries
     return tries.filter((i) =>
-      [nomInscrit(i), i.user_matricule, i.email, telephoneInscrit(i)].filter(Boolean).join(" ").toLowerCase().includes(q),
+      [nomInscrit(i), i.user_matricule, i.email, telephoneInscrit(i), i.code].filter(Boolean).join(" ").toLowerCase().includes(q),
     )
   }, [inscrits, recherche])
 
@@ -126,6 +79,16 @@ export function ListeInscrits({
     }
   }
 
+  const marquer = async (i: InscriptionEvenement, presence: InscriptionEvenement["presence"]) => {
+    try {
+      onPresence?.(await api.inscriptions.marquerPresence(i.id, presence))
+    } catch (e) {
+      toast({ title: "Erreur", description: messageErreur(e), variant: "destructive" })
+    }
+  }
+
+  const membres = inscrits.filter((i) => !!i.user).length
+
   const colonnes: Colonne<InscriptionEvenement>[] = [
     {
       cle: "nom",
@@ -147,6 +110,28 @@ export function ListeInscrits({
       rendu: (i) => <Etiquette ton={i.user ? "ok" : "or"}>{i.user ? "Membre" : "Invité"}</Etiquette>,
     },
     {
+      cle: "presence",
+      titre: "Présence",
+      rendu: (i) =>
+        onPresence ? (
+          <select
+            aria-label={`Présence de ${nomInscrit(i)}`}
+            value={i.presence ?? ""}
+            onChange={(e) => marquer(i, (e.target.value || null) as InscriptionEvenement["presence"])}
+            className={cn(
+              "min-h-10 rounded-full border border-bordure bg-white px-3 text-[13px] font-bold",
+              i.presence === "present" ? "bg-[#E2F3EA] text-vert" : i.presence === "absent" ? "bg-[#FBE7E4] text-[#9A2D1F]" : "text-gris",
+            )}
+          >
+            <option value="">À pointer</option>
+            <option value="present">Présent</option>
+            <option value="absent">Absent</option>
+          </select>
+        ) : (
+          <EtiquettePresence presence={i.presence} />
+        ),
+    },
+    {
       cle: "date",
       titre: "Inscrit le",
       rendu: (i) => dateInscription(i.created_at) || "—",
@@ -165,10 +150,14 @@ export function ListeInscrits({
   }
 
   return (
-    <Carte id="inscrits" className="flex scroll-mt-6 flex-col gap-4 p-5 sm:p-6">
+    <Carte className="flex scroll-mt-6 flex-col gap-4 p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-serif text-[26px] font-medium text-encre">
           Inscrits <span className="text-texte">· {inscrits.length}</span>
+          <span className="block font-sans text-[13px] font-normal text-gris">
+            {membres} membre{membres > 1 ? "s" : ""} · {inscrits.length - membres} invité
+            {inscrits.length - membres > 1 ? "s" : ""}
+          </span>
         </h2>
         <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
           <Recherche
@@ -200,7 +189,7 @@ export function ListeInscrits({
           colonnes={colonnes}
           lignes={filtres}
           cle={(i) => i.id}
-          largeurMin={peutSupprimer ? 820 : 760}
+          largeurMin={peutSupprimer ? 960 : 900}
           className="rounded-2xl"
           vide={
             <Vide

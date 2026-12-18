@@ -1,13 +1,14 @@
 "use client"
 
 import { api } from "@/lib/api"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useState } from "react"
 import { useRouter } from "next/navigation"
 import { CalendarX, Copy, ExternalLink, Lock, Trash2 } from "lucide-react"
 import { PageBureau } from "@/components/back-office/coque-bureau"
 import { FormulaireEvenement } from "@/components/back-office/evenements/formulaire-evenement"
-import { ListeInscrits, ResumeInscriptions } from "@/components/back-office/evenements/inscrits-evenement"
-import { estEnLigne } from "@/components/back-office/evenements/outils"
+import { ListeInscrits } from "@/components/back-office/evenements/inscrits-evenement"
+import { Pointage } from "@/components/back-office/evenements/pointage"
+import { estBrouillon, estEnLigne } from "@/components/back-office/evenements/outils"
 import { SuppressionEvenement } from "@/components/back-office/evenements/suppression-evenement"
 import { Bouton, LienBouton, MessageErreur, Squelette, Vide } from "@/components/back-office/ui"
 import { useChargement } from "@/hooks/use-chargement"
@@ -32,16 +33,11 @@ export default function EditionEvenement({ params }: { params: { id: string } })
     [id, peutLire],
   )
   const [aSupprimer, setASupprimer] = useState<Evenement | null>(null)
-
-  // Lien direct vers #inscrits : on y descend une fois la page chargée
-  const defile = useRef(false)
-  useEffect(() => {
-    if (defile.current || evenement.chargement || inscrits.chargement) return
-    if (window.location.hash === "#inscrits") {
-      defile.current = true
-      document.getElementById("inscrits")?.scrollIntoView({ block: "start" })
-    }
-  }, [evenement.chargement, inscrits.chargement])
+  const { setDonnees: setInscrits } = inscrits
+  const majInscrit = useCallback(
+    (i: InscriptionEvenement) => setInscrits((l) => l.map((x) => (x.id === i.id ? i : x))),
+    [setInscrits],
+  )
 
   if (!peutLire) {
     return (
@@ -109,9 +105,27 @@ export default function EditionEvenement({ params }: { params: { id: string } })
         evenement={e}
         lectureSeule={!peutModifier}
         onEnregistre={(maj) => evenement.setDonnees(maj)}
-        complement={
-          <ResumeInscriptions inscrits={inscrits.donnees} chargement={inscrits.chargement} titreEvenement={e.titre} />
-        }
+        inscrits={{
+          nombre: nbInscrits,
+          contenu: (
+            <>
+              {peutModifier && !estBrouillon(e) && inscrits.donnees.length > 0 && (
+                <Pointage evenementId={e.id} inscrits={inscrits.donnees} onPointe={majInscrit} />
+              )}
+
+              <ListeInscrits
+                inscrits={inscrits.donnees}
+                chargement={inscrits.chargement}
+                erreur={inscrits.erreur}
+                onRecharger={inscrits.recharger}
+                onSupprime={(idInscription) => inscrits.setDonnees((l) => l.filter((i) => i.id !== idInscription))}
+                onPresence={peutModifier ? majInscrit : undefined}
+                peutSupprimer={can("events:delete")}
+                titreEvenement={e.titre}
+              />
+            </>
+          ),
+        }}
         actionDanger={
           can("events:delete") && (
             <Bouton
@@ -125,16 +139,6 @@ export default function EditionEvenement({ params }: { params: { id: string } })
             </Bouton>
           )
         }
-      />
-
-      <ListeInscrits
-        inscrits={inscrits.donnees}
-        chargement={inscrits.chargement}
-        erreur={inscrits.erreur}
-        onRecharger={inscrits.recharger}
-        onSupprime={(idInscription) => inscrits.setDonnees((l) => l.filter((i) => i.id !== idInscription))}
-        peutSupprimer={can("events:delete")}
-        titreEvenement={e.titre}
       />
 
       <SuppressionEvenement

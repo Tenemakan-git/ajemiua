@@ -121,7 +121,11 @@ export function HorairesDuJour() {
                     {horaires[cle]}
                   </span>
                   <span className={cn("text-[13px]", active ? "font-semibold text-bleu-pale" : "text-discret")}>
-                    {active && prochaine ? `Prochaine · dans ${dureeLisible(prochaine.minutes)}` : "Adhan"}
+                    {active && prochaine
+                      ? `Prochaine · dans ${dureeLisible(prochaine.minutes)}`
+                      : horaires.iqama?.[cle]
+                        ? `Iqama ${horaires.iqama[cle]}`
+                        : "Adhan"}
                   </span>
                 </li>
               )
@@ -133,7 +137,8 @@ export function HorairesDuJour() {
               الجمعة
             </span>
             <span>
-              <strong>Vendredi</strong> · prière du Jumu’a à la mosquée principale du Campus 2 : arrivez avant la khutba.
+              <strong>Vendredi</strong> · prière du Jumu’a{horaires.jumua ? ` à ${horaires.jumua}` : ""} à la mosquée principale du
+              Campus 2 : arrivez avant la khutba.
             </span>
           </p>
         </div>

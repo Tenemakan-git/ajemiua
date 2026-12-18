@@ -1,6 +1,6 @@
 "use client"
 
-import { MoreHorizontal, Pencil, Power, Trash2 } from "lucide-react"
+import { KeyRound, MoreHorizontal, Pencil, Power, Trash2 } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,15 +16,18 @@ export function ActionsMembre({
   membre,
   onModifier,
   onBasculer,
+  onReinitialiser,
   onSupprimer,
 }: {
   membre: User
   onModifier?: () => void
   /** activer / désactiver le compte */
   onBasculer?: () => void
+  /** remettre le mot de passe provisoire */
+  onReinitialiser?: () => void
   onSupprimer?: () => void
 }) {
-  if (!onModifier && !onBasculer && !onSupprimer) return null
+  if (!onModifier && !onBasculer && !onReinitialiser && !onSupprimer) return null
   const item = "min-h-10 cursor-pointer gap-2.5 rounded-lg px-3 text-sm font-semibold text-encre"
   return (
     // modal={false} : évite que le menu laisse la page bloquée quand il ouvre un panneau ou une confirmation
@@ -48,9 +51,15 @@ export function ActionsMembre({
             {membre.is_member ? "Désactiver le compte" : "Réactiver le compte"}
           </DropdownMenuItem>
         )}
+        {onReinitialiser && (
+          <DropdownMenuItem className={item} onSelect={onReinitialiser}>
+            <KeyRound className="text-vert" strokeWidth={1.9} aria-hidden="true" />
+            Réinitialiser le mot de passe
+          </DropdownMenuItem>
+        )}
         {onSupprimer && (
           <>
-            {(onModifier || onBasculer) && <DropdownMenuSeparator />}
+            {(onModifier || onBasculer || onReinitialiser) && <DropdownMenuSeparator />}
             <DropdownMenuItem className={`${item} text-[#9A2D1F] focus:bg-[#FBE7E4] focus:text-[#9A2D1F]`} onSelect={onSupprimer}>
               <Trash2 className="text-[#9A2D1F]" strokeWidth={1.9} aria-hidden="true" />
               Supprimer

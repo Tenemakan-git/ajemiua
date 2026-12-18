@@ -61,6 +61,7 @@ export function PanneauCreation({
         telephone: valeurs.telephone.trim(),
         filiere: valeurs.filiere.trim(),
         genre: valeurs.genre as "M" | "F",
+        email: valeurs.email.trim() || null,
         ...(matricule.trim() ? { matricule: matricule.trim() } : {}),
       })) as MembreCree
       let membre = resultat.user

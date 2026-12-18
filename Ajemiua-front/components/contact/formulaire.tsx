@@ -3,7 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react"
 import { Mail } from "lucide-react"
 import { Bouton, Pastille, Surtitre } from "@/components/site/elements"
-import { CONTACT } from "@/lib/site"
+import { useContact } from "@/hooks/use-contact"
 
 const SUJETS = [
   "Adhésion",
@@ -34,6 +34,7 @@ function Champ({ libelle, requis, children }: { libelle: string; requis?: boolea
  * dans la messagerie du visiteur, adressé au bureau, prêt à partir.
  */
 export function FormulaireContact() {
+  const contact = useContact()
   const [sujet, setSujet] = useState(SUJETS[0])
   const [prepare, setPrepare] = useState(false)
 
@@ -44,7 +45,7 @@ export function FormulaireContact() {
     const signature = [lire("nom"), lire("email"), lire("telephone"), lire("filiere") && `Filière : ${lire("filiere")}`]
     const corps = `${lire("message")}\n\n—\n${signature.filter(Boolean).join("\n")}`
     const objet = `[Site AJEMIUA] ${sujet} – ${lire("nom")}`
-    window.location.href = `mailto:${CONTACT.email}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`
+    window.location.href = `mailto:${contact.email}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`
     setPrepare(true)
   }
 
@@ -112,7 +113,7 @@ export function FormulaireContact() {
           {prepare ? (
             <span role="status" className="text-vert">
               Votre messagerie s’est ouverte avec le message prêt à partir : il ne reste qu’à l’envoyer. Rien ne
-              s’ouvre ? Écrivez-nous directement à {CONTACT.email}.
+              s’ouvre ? Écrivez-nous directement à {contact.email}.
             </span>
           ) : (
             "Le message s’ouvre dans votre messagerie, adressé au bureau. Vos informations servent uniquement à vous répondre."

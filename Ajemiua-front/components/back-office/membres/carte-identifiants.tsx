@@ -9,11 +9,17 @@ export function CarteIdentifiants({
   nom,
   matricule,
   motDePasse,
+  reinitialisation,
+  pourSoi,
   className,
 }: {
   nom: string
   matricule: string
   motDePasse: string
+  /** mot de passe remis par le bureau (et non compte créé) */
+  reinitialisation?: boolean
+  /** affichés au membre lui-même (adhésion sans validation) */
+  pourSoi?: boolean
   className?: string
 }) {
   const [copie, setCopie] = useState(false)
@@ -37,7 +43,9 @@ export function CarteIdentifiants({
           <KeyRound className="size-5" strokeWidth={1.9} aria-hidden="true" />
         </span>
         <p className="text-sm text-texte">
-          Compte de <b className="text-encre">{nom}</b> créé. Transmettez-lui ces identifiants :
+          {reinitialisation ? "Nouveaux identifiants de " : "Compte de "}
+          <b className="text-encre">{nom}</b>
+          {reinitialisation ? " :" : pourSoi ? " créé :" : " créé. Transmettez-lui ces identifiants :"}
         </p>
       </div>
       <dl className="grid gap-3 sm:grid-cols-2">

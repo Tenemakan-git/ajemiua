@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDown, FileText, Link2, MapPin, Search } from "lucide-react"
 import { Footer } from "@/components/layout/footer"
 import { ALaUne } from "@/components/evenements/a-la-une"
+import { Billet } from "@/components/evenements/billet"
 import { CarteEvenement } from "@/components/evenements/carte"
 import { Details } from "@/components/evenements/details"
 import { Inscription, type Coordonnees } from "@/components/evenements/inscription"
@@ -17,7 +18,7 @@ import { dateCourte, moisAnnee } from "@/lib/dates"
 import { chargerEvenements, debutEvenement, estPasse, parDate } from "@/lib/evenements"
 import { EVENEMENTS_EXEMPLE } from "@/lib/exemples"
 import { cn } from "@/lib/utils"
-import type { Evenement } from "@/types"
+import type { Evenement, InscriptionEvenement } from "@/types"
 
 type Onglet = "avenir" | "passes"
 type Tri = "date" | "populaires"
@@ -46,6 +47,7 @@ export default function EvenementsPage() {
   const [aInscrire, setAInscrire] = useState<Evenement | null>(null)
   const [envoi, setEnvoi] = useState(false)
   const [detail, setDetail] = useState<Evenement | null>(null)
+  const [billet, setBillet] = useState<{ evenement: Evenement; inscription: InscriptionEvenement; nom: string } | null>(null)
   const filtres = useRef<HTMLDivElement>(null)
 
   // Le nombre d'inscrits tient compte des inscriptions faites sur cette page
@@ -158,7 +160,7 @@ export default function EvenementsPage() {
     }
     try {
       setEnvoi(true)
-      await api.inscriptions.inscrire({
+      const inscription = await api.inscriptions.inscrire({
         evenement: aInscrire.id,
         nom_complet: user ? undefined : nom,
         email: user ? undefined : email,
@@ -169,6 +171,7 @@ export default function EvenementsPage() {
       setNouveauxInscrits((prec) => ({ ...prec, [id]: (prec[id] ?? 0) + 1 }))
       toast({ title: "Inscription confirmée", description: `Vous êtes inscrit à « ${aInscrire.titre} ».` })
       setAInscrire(null)
+      setBillet({ evenement: aInscrire, inscription, nom: user ? `${user.prenom} ${user.nom}` : nom })
     } catch (err) {
       toast({
         title: "Inscription impossible",
@@ -458,6 +461,12 @@ export default function EvenementsPage() {
         envoi={envoi}
         onFermer={() => setAInscrire(null)}
         onConfirmer={confirmerInscription}
+      />
+      <Billet
+        evenement={billet?.evenement ?? null}
+        inscription={billet?.inscription ?? null}
+        nom={billet?.nom}
+        onFermer={() => setBillet(null)}
       />
     </div>
   )

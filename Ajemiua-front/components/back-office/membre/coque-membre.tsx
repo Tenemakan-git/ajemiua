@@ -89,7 +89,7 @@ function EnteteLarge({ user, estBureau, onDeconnexion }: EspaceMembre & { onDeco
               </Link>
             )}
             <span className="inline-flex items-center gap-2.5 rounded-full bg-white/10 py-1 pl-1 pr-4">
-              <Avatar nom={`${user.prenom} ${user.nom}`} taille={34} className="ring-2 ring-white/30" />
+              <Avatar nom={`${user.prenom} ${user.nom}`} photo={user.photo} taille={34} className="ring-2 ring-white/30" />
               <span className="text-sm font-semibold">{user.prenom}</span>
             </span>
             <button

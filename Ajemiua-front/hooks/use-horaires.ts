@@ -25,6 +25,13 @@ async function charger(): Promise<Horaires> {
       maghrib: lire(d?.maghrib),
       isha: lire(d?.isha),
       ville: d?.city ? String(d.city) : "Abidjan",
+      iqama: Object.fromEntries(
+        (["fajr", "dhuhr", "asr", "maghrib", "isha"] as const)
+          .map((c) => [c, d?.[`${c}_iqama`]] as const)
+          .filter(([, v]) => typeof v === "string" && v)
+          .map(([c, v]) => [c, String(v).slice(0, 5)]),
+      ),
+      jumua: d?.jumua ? String(d.jumua).slice(0, 5) : undefined,
     }
     if (horaires.fajr !== "--:--") return horaires
   } catch {

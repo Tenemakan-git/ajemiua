@@ -14,7 +14,7 @@ export interface MaParticipation {
 async function chargerParticipations(): Promise<MaParticipation[]> {
   const [inscriptions, evenements] = await Promise.all([
     api.inscriptions.miennes(),
-    api.evenements.lister(),
+    api.evenements.listerPublic(),
   ])
   const parId = new Map(evenements.map((e) => [e.id, e]))
   // Un événement absent de la liste (archivé, par exemple) est demandé à part

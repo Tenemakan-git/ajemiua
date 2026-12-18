@@ -4,10 +4,11 @@ import type { ReactNode } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { Facebook, Mail } from "lucide-react"
+import { useContact } from "@/hooks/use-contact"
 import { useHoraires } from "@/hooks/use-horaires"
 import { useMaintenant } from "@/hooks/use-maintenant"
 import { PRIERES, prochainePriere } from "@/lib/prayer/horaires"
-import { CONTACT, LOGO } from "@/lib/site"
+import { LOGO } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
 const LIENS = [
@@ -29,17 +30,17 @@ export function TikTok({ className }: { className?: string }) {
   )
 }
 
-const RESEAUX = [
-  { nom: "Facebook", href: CONTACT.facebook, Icone: Facebook },
-  { nom: "TikTok", href: CONTACT.tiktok, Icone: TikTok },
-  { nom: "E-mail", href: `mailto:${CONTACT.email}`, Icone: Mail },
-]
-
 function TitreColonne({ children }: { children: ReactNode }) {
   return <h2 className="mb-1 text-[13px] font-bold uppercase tracking-[.14em] text-bleu-clair">{children}</h2>
 }
 
 export function Footer() {
+  const contact = useContact()
+  const reseaux = [
+    { nom: "Facebook", href: contact.facebook, Icone: Facebook },
+    { nom: "TikTok", href: contact.tiktok, Icone: TikTok },
+    { nom: "E-mail", href: `mailto:${contact.email}`, Icone: Mail },
+  ]
   const horaires = useHoraires()
   const maintenant = useMaintenant()
   const prochaine = maintenant ? prochainePriere(horaires, maintenant) : null
@@ -50,13 +51,13 @@ export function Footer() {
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
             <Image src={LOGO} alt="" width={56} height={56} className="size-14 rounded-full bg-white object-contain" />
-            <span className="text-xl font-bold tracking-[.08em] text-white">AJEMIUA</span>
+            <span className="text-xl font-bold tracking-[.08em] text-white">{contact.sigle}</span>
           </div>
           <p className="text-[15px] leading-relaxed">
-            Association des Jeunes Étudiants Musulmans de l’Institut Universitaire d’Abidjan.
+            {contact.nomComplet}
           </p>
           <div className="flex gap-2.5">
-            {RESEAUX.map(({ nom, href, Icone }) => (
+            {reseaux.map(({ nom, href, Icone }) => (
               <a
                 key={nom}
                 href={href}
@@ -81,15 +82,15 @@ export function Footer() {
 
         <div className="flex flex-col items-start gap-3 text-[15px] leading-normal">
           <TitreColonne>Contact</TitreColonne>
-          <span>Institut Universitaire d’Abidjan</span>
-          <a href={`mailto:${CONTACT.email}`} className="text-[#E3EFE8] hover:text-bleu-clair">
-            {CONTACT.email}
+          <span>{contact.adresse ?? "Institut Universitaire d’Abidjan"}</span>
+          <a href={`mailto:${contact.email}`} className="text-[#E3EFE8] hover:text-bleu-clair">
+            {contact.email}
           </a>
-          <a href={CONTACT.telephone.lien} className="hover:text-bleu-clair">
-            {CONTACT.telephone.affiche}
+          <a href={contact.telephone.lien} className="hover:text-bleu-clair">
+            {contact.telephone.affiche}
           </a>
-          <a href={CONTACT.telephoneSecondaire.lien} className="hover:text-bleu-clair">
-            {CONTACT.telephoneSecondaire.affiche}
+          <a href={contact.telephoneSecondaire.lien} className="hover:text-bleu-clair">
+            {contact.telephoneSecondaire.affiche}
           </a>
         </div>
 

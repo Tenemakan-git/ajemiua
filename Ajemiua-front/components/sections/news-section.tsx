@@ -25,7 +25,7 @@ export function NewsSection() {
     const fetchActualites = async () => {
       try {
         setIsLoading(true)
-        const data = await api.actualites.lister()
+        const data = await api.actualites.listerPublic()
         const sorted = (data || []).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
         setActualites(sorted)
       } catch (err: any) {

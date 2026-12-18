@@ -2,12 +2,14 @@
 
 import { api, type ModificationMembre } from "@/lib/api"
 import { useEffect, useState } from "react"
+import { KeyRound } from "lucide-react"
 import { Bouton, Coche, Interrupteur, MessageErreur, PanneauFormulaire } from "@/components/back-office/ui"
+import { ChoixPhoto } from "@/components/back-office/choix-photo"
 import type { Role, User } from "@/types"
 import { ChampsIdentite, IDENTITE_VIDE, verifierIdentite, type Identite } from "./champs-identite"
 import { MATRICULE_SYSTEME, libelleRole, nomComplet, rolesDe } from "./outils"
 
-/** Modification d'un membre : identité, rôles (avec `roles:update`) et activation du compte */
+/** Modification d'un membre : photo, identité, rôles (avec `roles:update`), activation du compte et mot de passe */
 export function PanneauModification({
   membre,
   onFermer,
@@ -16,6 +18,8 @@ export function PanneauModification({
   peutGererRoles,
   idConnecte,
   onEnregistre,
+  onPhotoChangee,
+  onReinitialiser,
 }: {
   membre: User | null
   onFermer: () => void
@@ -24,6 +28,10 @@ export function PanneauModification({
   peutGererRoles: boolean
   idConnecte?: number
   onEnregistre: (membre: User) => void
+  /** la photo est enregistrée tout de suite (le panneau reste ouvert) */
+  onPhotoChangee?: (membre: User) => void
+  /** ouvre la réinitialisation du mot de passe */
+  onReinitialiser?: (membre: User) => void
 }) {
   const [valeurs, setValeurs] = useState<Identite>(IDENTITE_VIDE)
   const [rolesIds, setRolesIds] = useState<number[]>([])
@@ -31,6 +39,8 @@ export function PanneauModification({
   const [erreurs, setErreurs] = useState<Partial<Record<keyof Identite, string>>>({})
   const [erreur, setErreur] = useState<string | null>(null)
   const [envoi, setEnvoi] = useState(false)
+  const [photo, setPhoto] = useState<string | null>(null)
+  const [envoiPhoto, setEnvoiPhoto] = useState(false)
 
   useEffect(() => {
     if (!membre) return
@@ -40,7 +50,9 @@ export function PanneauModification({
       telephone: membre.telephone ?? "",
       filiere: membre.filiere ?? "",
       genre: membre.genre ?? "",
+      email: membre.email ?? "",
     })
+    setPhoto(membre.photo ?? null)
     setRolesIds(rolesDe(membre, roles).map((r) => r.id))
     setActif(membre.is_member)
     setErreurs({})
@@ -63,6 +75,7 @@ export function PanneauModification({
       telephone: valeurs.telephone.trim(),
       filiere: valeurs.filiere.trim(),
       genre: valeurs.genre,
+      email: valeurs.email.trim() || null,
     }
     const avant = rolesDe(membre, roles).map((r) => r.id).sort().join(",")
     if (rolesModifiables && [...rolesIds].sort().join(",") !== avant) payload.roles_ids = rolesIds
@@ -75,6 +88,20 @@ export function PanneauModification({
       setErreur(err instanceof Error ? err.message : "Erreur lors de la modification.")
     } finally {
       setEnvoi(false)
+    }
+  }
+
+  const changerPhoto = async (action: () => Promise<User>) => {
+    setEnvoiPhoto(true)
+    setErreur(null)
+    try {
+      const m = await action()
+      setPhoto(m.photo ?? null)
+      onPhotoChangee?.(m)
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "La photo n'a pas pu être enregistrée.")
+    } finally {
+      setEnvoiPhoto(false)
     }
   }
 
@@ -97,6 +124,17 @@ export function PanneauModification({
       }
     >
       {erreur && <MessageErreur>{erreur}</MessageErreur>}
+      {membre && (
+        <ChoixPhoto
+          nom={nomComplet(membre) || membre.matricule}
+          photo={photo}
+          enCours={envoiPhoto}
+          desactive={envoi}
+          onErreur={setErreur}
+          onChoisir={(f) => changerPhoto(() => api.membres.changerPhoto(membre.id, f))}
+          onRetirer={() => changerPhoto(() => api.membres.retirerPhoto(membre.id))}
+        />
+      )}
       <ChampsIdentite valeurs={valeurs} onChange={setValeurs} erreurs={erreurs} filieres={filieres} desactive={envoi} />
 
       <fieldset className="flex flex-col gap-3 rounded-[18px] border border-trait bg-white p-5">
@@ -141,6 +179,21 @@ export function PanneauModification({
         </span>
         <Interrupteur actif={actif} onChange={setActif} label="Compte actif" disabled={soiMeme || envoi} />
       </div>
+
+      {membre && onReinitialiser && !soiMeme && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-trait bg-white p-5">
+          <span className="flex flex-col gap-1">
+            <span className="text-sm font-semibold text-encre">Mot de passe</span>
+            <span className="text-[13px] text-gris">
+              {membre.password_changed === false ? "Mot de passe provisoire, pas encore changé." : "Mot de passe personnel."}
+            </span>
+          </span>
+          <Bouton variante="discret" taille="sm" onClick={() => onReinitialiser(membre)} disabled={envoi}>
+            <KeyRound className="size-4" strokeWidth={1.9} aria-hidden="true" />
+            Réinitialiser
+          </Bouton>
+        </div>
+      )}
     </PanneauFormulaire>
   )
 }

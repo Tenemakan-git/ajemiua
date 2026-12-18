@@ -4,7 +4,7 @@ import { http, rafraichirJeton } from "./client"
 import { jetons, utilisateurStocke } from "./jetons"
 
 /** Champs qu'un membre peut modifier lui-même (PATCH /user/) */
-export type ModificationProfil = Partial<Pick<User, "nom" | "prenom" | "telephone">>
+export type ModificationProfil = Partial<Pick<User, "nom" | "prenom" | "telephone" | "email">>
 
 /** Réponse de /login/ → utilisateur complet */
 function versUtilisateur(r: AuthResponse): User {
@@ -62,6 +62,21 @@ export const auth = {
   /** Met à jour nom, prénom ou téléphone du membre connecté */
   async modifierProfil(donnees: ModificationProfil): Promise<User> {
     const u = await http.patch<User>("/user/", donnees, { auth: "oui", messageParDefaut: "Impossible d'enregistrer tes informations." })
+    utilisateurStocke.completer(u)
+    return u
+  },
+
+  /** Photo de profil du membre connecté */
+  async changerPhoto(photo: File): Promise<User> {
+    const corps = new FormData()
+    corps.append("photo", photo)
+    const u = await http.post<User>("/user/photo/", corps, { auth: "oui", messageParDefaut: "L'envoi de la photo a échoué." })
+    utilisateurStocke.completer(u)
+    return u
+  },
+
+  async retirerPhoto(): Promise<User> {
+    const u = await http.delete<User>("/user/photo/", { auth: "oui", messageParDefaut: "Impossible de retirer la photo." })
     utilisateurStocke.completer(u)
     return u
   },

@@ -31,11 +31,11 @@ export function ApercuEvenement({
         <div className="relative">
           {affiche ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={affiche} alt="" className="block h-[200px] w-full object-cover" />
+            <img src={affiche} alt="" className="block h-[170px] w-full object-cover" />
           ) : (
-            <div className="flex h-[200px] w-full items-center justify-center bg-brume text-gris">
+            <div className="flex h-[170px] w-full items-center justify-center bg-brume text-gris">
               <ImageIcon className="size-8" strokeWidth={1.6} aria-hidden="true" />
-              <span className="sr-only">Pas d'affiche</span>
+              <span className="sr-only">Pas d&apos;affiche</span>
             </div>
           )}
           {iso && (
@@ -52,7 +52,7 @@ export function ApercuEvenement({
             aria-hidden="true"
             className="mt-1.5 inline-flex min-h-11 items-center self-start rounded-full bg-vert px-5 text-sm font-bold text-white"
           >
-            S'inscrire
+            S&apos;inscrire
           </span>
         </div>
       </Carte>

@@ -16,11 +16,12 @@ export interface NouveauMembre {
   telephone: string
   filiere?: string
   genre?: "M" | "F" | ""
+  email?: string | null
   default_password?: string
   matricule?: string
 }
 
-export type ModificationMembre = Partial<Pick<User, "nom" | "prenom" | "telephone" | "filiere" | "genre" | "is_member">> & {
+export type ModificationMembre = Partial<Pick<User, "nom" | "prenom" | "telephone" | "filiere" | "genre" | "email" | "is_member">> & {
   roles_ids?: number[]
 }
 
@@ -49,6 +50,23 @@ export const membres = {
     http.patch<User>(`${BASE}${id}/`, donnees, { auth: "oui", messageParDefaut: "La modification du membre a échoué." }),
 
   supprimer: (id: number) => http.delete(`${BASE}${id}/`, { auth: "oui", messageParDefaut: "La suppression a échoué." }),
+
+  /** Remet le mot de passe provisoire (changement obligatoire à la prochaine connexion) et ferme ses sessions */
+  reinitialiserMotDePasse: (id: number, default_password?: string) =>
+    http.post<{ message: string; credentials: Identifiants }>(
+      `${BASE}${id}/reset-password/`,
+      default_password ? { default_password } : {},
+      { auth: "oui", messageParDefaut: "La réinitialisation du mot de passe a échoué." },
+    ),
+
+  changerPhoto(id: number, photo: File) {
+    const corps = new FormData()
+    corps.append("photo", photo)
+    return http.post<User>(`${BASE}${id}/photo/`, corps, { auth: "oui", messageParDefaut: "L'envoi de la photo a échoué." })
+  },
+
+  retirerPhoto: (id: number) =>
+    http.delete<User>(`${BASE}${id}/photo/`, { auth: "oui", messageParDefaut: "Impossible de retirer la photo." }),
 
   /** Import Excel (.xlsx) ou CSV ; les erreurs ligne par ligne sont dans le résultat */
   importer(fichier: File, options?: { default_password?: string }) {

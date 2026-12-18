@@ -5,7 +5,9 @@ import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import type { Actualite } from "@/types"
 import { useEffect, useMemo, useState } from "react"
+import Image from "next/image"
 import { Loader2 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { NewsCard } from "@/components/news/news-card"
 import { useToast } from "@/hooks/use-toast"
@@ -23,7 +25,7 @@ export default function ActualitesPage() {
     const fetchActualites = async () => {
       try {
         setIsLoading(true)
-        const data = await api.actualites.lister()
+        const data = await api.actualites.listerPublic()
         const activeOnly = data.filter((a: any) => !a.archived)
         const sorted = activeOnly.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
         setActualites(sorted)

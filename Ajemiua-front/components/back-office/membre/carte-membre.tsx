@@ -10,8 +10,7 @@ export const moisAdhesion = (user: Pick<User, "date_joined">) =>
   formater(user.date_joined, { month: "short", year: "numeric" })
 
 /**
- * Carte de membre : nom, filière, matricule et date d'adhésion, tels qu'enregistrés par le bureau.
- * Pas de photo ni de code : l'API n'en fournit pas.
+ * Carte de membre : photo (sinon initiales), nom, filière, matricule et date d'adhésion.
  */
 export function CarteMembre({ user, className }: { user: User; className?: string }) {
   const nom = `${user.prenom} ${user.nom}`
@@ -48,12 +47,21 @@ export function CarteMembre({ user, className }: { user: User; className?: strin
         </div>
 
         <div className="mt-auto flex items-end gap-3.5">
-          <span
-            aria-hidden="true"
-            className="inline-flex aspect-[4/5] w-[17cqw] max-w-[73px] flex-none items-center justify-center rounded-[10px] border-2 border-white/85 bg-white/10 font-serif text-[clamp(18px,6cqw,26px)]"
-          >
-            {initiales(nom) || "?"}
-          </span>
+          {user.photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={user.photo}
+              alt=""
+              className="aspect-[4/5] w-[17cqw] max-w-[73px] flex-none rounded-[10px] border-2 border-white/85 object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="inline-flex aspect-[4/5] w-[17cqw] max-w-[73px] flex-none items-center justify-center rounded-[10px] border-2 border-white/85 bg-white/10 font-serif text-[clamp(18px,6cqw,26px)]"
+            >
+              {initiales(nom) || "?"}
+            </span>
+          )}
           <div className="min-w-0 flex-1 leading-snug">
             <div className="truncate font-serif text-[clamp(17px,5.4cqw,23px)] font-medium">{nom}</div>
             {user.filiere && <div className="truncate text-[clamp(10px,2.8cqw,12px)] text-menthe">{user.filiere}</div>}

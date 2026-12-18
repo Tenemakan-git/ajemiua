@@ -1,4 +1,4 @@
-// Types correspondant aux modèles Django
+// Types des réponses de l'API (champs en snake_case, comme renvoyés par le back)
 
 // User
 export interface User {
@@ -9,7 +9,9 @@ export interface User {
   filiere?: string;
   genre?: string;
   telephone: string;
-  email?: string;
+  email?: string | null;
+  /** URL de la photo de profil */
+  photo?: string | null;
   date_joined: string;
   is_member: boolean;
   is_admin: boolean;
@@ -59,6 +61,10 @@ export interface Actualite {
   date: string; // Format: YYYY-MM-DD
   type: string;
   duree?: string;
+  /** brouillon : visible seulement par le bureau */
+  statut?: "brouillon" | "publie";
+  /** mise en ligne programmée (ISO) ; null = tout de suite */
+  programme_le?: string | null;
   archived?: boolean;
   created_at?: string;
   user_display?: string;
@@ -108,10 +114,17 @@ export interface Evenement {
     fichier: string
     fichier_url?: string
   }>
+  /** brouillon | active | annule | archive */
   statut?: string
   visibilite?: string
   inscriptions_count?: number
+  /** Nombre de places (null = sans limite) */
+  places?: number | null
+  places_restantes?: number | null
+  inscriptions_ouvertes?: boolean
   published_at?: string | null
+  /** mise en ligne programmée (ISO) ; null = tout de suite */
+  programme_le?: string | null
   lieu_nom?: string | null
   lieu_adresse?: string | null
   lieu_lat?: string | null
@@ -132,8 +145,44 @@ export interface InscriptionEvenement {
   email?: string | null
   telephone?: string | null
   statut?: string
+  /** code du billet (QR) */
+  code?: string
+  /** null = pas encore pointé */
+  presence?: "present" | "absent" | null
+  pointe_le?: string | null
   created_at?: string
   updated_at?: string
+}
+
+/** Demande envoyée depuis « Devenir membre » */
+export interface DemandeAdhesion {
+  id: number
+  nom: string
+  prenom: string
+  telephone: string
+  email: string | null
+  filiere: string
+  niveau: string | null
+  genre: "M" | "F"
+  statut: "en_attente" | "validee" | "refusee"
+  motif_refus: string | null
+  membre: number | null
+  matricule: string | null
+  traite_par: string | null
+  traite_le: string | null
+  created_at: string
+}
+
+/** Une action du bureau (journal d'activité) */
+export interface LigneJournal {
+  id: number
+  acteur: string
+  acteur_id: number | null
+  action: string
+  module: string
+  cible_id: number | null
+  libelle: string | null
+  created_at: string
 }
 
 // Types pour les événements (compatibilité frontend)
@@ -215,7 +264,9 @@ export interface Archive {
   titre: string;
   contenu: string;
   type: string;
-  user?: number;
+  user?: number | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface GalerieMedia {
@@ -324,6 +375,15 @@ export interface PrayerTimeConfig {
   asr: string
   maghrib: string
   isha: string
+  fajr_iqama?: string | null
+  dhuhr_iqama?: string | null
+  asr_iqama?: string | null
+  maghrib_iqama?: string | null
+  isha_iqama?: string | null
+  /** Prière du vendredi */
+  jumua?: string | null
+  /** Prières pour lesquelles l'adhan est joué sur le site */
+  adhan_prieres?: string[]
   is_active: boolean
   created_at?: string
   updated_at?: string

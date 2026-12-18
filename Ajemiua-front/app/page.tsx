@@ -18,7 +18,7 @@ import { ACTUALITES_EXEMPLE, EVENEMENTS_EXEMPLE, GALERIE_EXEMPLE, RESSOURCES_EXE
 import { chargerRessources } from "@/lib/ressources"
 
 const chargerActualites = async () => {
-  const toutes = await api.actualites.lister()
+  const toutes = await api.actualites.listerPublic()
   return toutes.filter((a) => !a.archived).sort((a, b) => b.date.localeCompare(a.date))
 }
 const chargerGalerie = () => api.galerie.listerPublic()

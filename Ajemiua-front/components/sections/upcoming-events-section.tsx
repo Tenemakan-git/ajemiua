@@ -22,7 +22,7 @@ export function UpcomingEventsSection() {
     const fetchEvenements = async () => {
       try {
         setIsLoading(true)
-        const data = await api.evenements.lister()
+        const data = await api.evenements.listerPublic()
         // Filtrer les événements à venir et trier par date
         const today = new Date()
         today.setHours(0, 0, 0, 0)

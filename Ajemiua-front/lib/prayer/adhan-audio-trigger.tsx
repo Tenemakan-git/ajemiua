@@ -65,6 +65,8 @@ export function AdhanAudioTrigger() {
   const { toast } = useToast()
 
   const [prayerTimes, setPrayerTimes] = useState<PrayerTimes | null>(null)
+  /** Prières pour lesquelles le bureau a activé l'adhan (null = toutes) */
+  const [adhanPrieres, setAdhanPrieres] = useState<string[] | null>(null)
   const [audioEnabled, setAudioEnabled] = useState(false)
 
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -83,7 +85,11 @@ export function AdhanAudioTrigger() {
       try {
         const data: unknown = await api.horaires.actuels()
         const normalized = normalizePrayerTimes(data)
-        if (!cancelled) setPrayerTimes(normalized)
+        const choisies = (data as { adhan_prieres?: unknown })?.adhan_prieres
+        if (!cancelled) {
+          setPrayerTimes(normalized)
+          setAdhanPrieres(Array.isArray(choisies) ? choisies.map(String) : null)
+        }
       } catch {
         if (!cancelled) setPrayerTimes(null)
       }
@@ -167,7 +173,7 @@ export function AdhanAudioTrigger() {
       if (lastMinuteKeyRef.current === minuteKey) return
       lastMinuteKeyRef.current = minuteKey
 
-      const match = PRAYER_KEYS.find((k) => prayerTimes[k] === nowHHMM)
+      const match = PRAYER_KEYS.find((k) => prayerTimes[k] === nowHHMM && (!adhanPrieres || adhanPrieres.includes(k)))
       if (!match) return
 
       isHandlingRef.current = true
@@ -185,7 +191,7 @@ export function AdhanAudioTrigger() {
     return () => {
       if (tickTimerRef.current) clearInterval(tickTimerRef.current)
     }
-  }, [audioEnabled, prayerTimes, toast])
+  }, [adhanPrieres, audioEnabled, prayerTimes, toast])
 
   return null
 }

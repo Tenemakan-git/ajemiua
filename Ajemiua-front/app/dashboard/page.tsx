@@ -2,7 +2,9 @@
 
 import { api } from "@/lib/api"
 import Link from "next/link"
+import { useState } from "react"
 import {
+  BellRing,
   CalendarPlus,
   FileSpreadsheet,
   Globe,
@@ -19,6 +21,7 @@ import { GraphiqueMois } from "@/components/back-office/graphique-mois"
 import { LigneEvenement } from "@/components/back-office/ligne-evenement"
 import { Avatar, Carte, Etiquette, LienBouton, MessageErreur, Squelette, TitreCarte } from "@/components/back-office/ui"
 import { useAuth } from "@/contexts/AuthContext"
+import { useToast } from "@/hooks/use-toast"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { formater, jourISO } from "@/lib/dates"
@@ -95,7 +98,7 @@ function NouveauxInscrits() {
 
 function ProchainsEvenements({ evenements, chargement }: { evenements: Evenement[]; chargement: boolean }) {
   const { can } = usePermissions()
-  const prochains = evenements.filter((e) => !estPasse(e)).sort(parDate).slice(0, 3)
+  const prochains = evenements.filter((e) => e.statut !== "brouillon" && !estPasse(e)).sort(parDate).slice(0, 3)
   return (
     <Carte className="flex flex-col gap-1 p-6">
       <TitreCarte titre="Prochains événements" lien={{ href: "/dashboard/events", label: "Tous les événements" }} />
@@ -133,10 +136,41 @@ function ProchainsEvenements({ evenements, chargement }: { evenements: Evenement
   )
 }
 
+const CLASSE_ACTION =
+  "flex min-h-12 items-center gap-2.5 rounded-[14px] border border-trait bg-white px-3 py-2 text-left text-sm font-semibold leading-tight text-encre transition-colors hover:border-[#9FBCAD] hover:bg-[#F6F9F7] disabled:pointer-events-none disabled:opacity-60"
+
+/** Envoie une notification d'essai à tous les téléphones abonnés (push:send) */
+function EssaiNotification() {
+  const { toast } = useToast()
+  const [envoi, setEnvoi] = useState(false)
+  const envoyer = async () => {
+    setEnvoi(true)
+    try {
+      const r = await api.push.tester({ title: "AJEMIUA", body: "Notification d'essai du bureau", url: "/" })
+      const recus = r?.success_count ?? 0
+      toast({
+        title: "Notification d'essai envoyée",
+        description: recus ? `Reçue par ${recus} appareil${recus > 1 ? "s" : ""}.` : "Aucun appareil n'est abonné pour l'instant.",
+      })
+    } catch (e) {
+      toast({ title: "Envoi impossible", description: e instanceof Error ? e.message : "Erreur", variant: "destructive" })
+    } finally {
+      setEnvoi(false)
+    }
+  }
+  return (
+    <button type="button" onClick={envoyer} disabled={envoi} className={CLASSE_ACTION}>
+      <BellRing className="size-[19px] flex-none text-bleu-fonce" strokeWidth={1.8} aria-hidden="true" />
+      {envoi ? "Envoi…" : "Tester les notifications"}
+    </button>
+  )
+}
+
 function ActionsRapides() {
   const { can } = usePermissions()
   const actions = ACTIONS.filter((a) => can(a.code))
-  if (!actions.length) return null
+  const essai = can("push:send")
+  if (!actions.length && !essai) return null
   return (
     <Carte className="flex flex-col gap-3.5 p-6">
       <TitreCarte titre="Actions rapides" />
@@ -145,12 +179,13 @@ function ActionsRapides() {
           <Link
             key={label}
             href={href}
-            className="flex min-h-12 items-center gap-2.5 rounded-[14px] border border-trait bg-white px-3 py-2 text-sm font-semibold leading-tight text-encre transition-colors hover:border-[#9FBCAD] hover:bg-[#F6F9F7]"
+            className={CLASSE_ACTION}
           >
             <Icone className="size-[19px] flex-none text-bleu-fonce" strokeWidth={1.8} aria-hidden="true" />
             {label}
           </Link>
         ))}
+        {essai && <EssaiNotification />}
       </div>
     </Carte>
   )

@@ -4,10 +4,12 @@ import {
   CalendarDays,
   Clock,
   Images,
+  History,
   KeyRound,
   MapPin,
   MessageSquareQuote,
   Newspaper,
+  Settings,
   Shield,
   ShieldCheck,
   Users,
@@ -37,6 +39,8 @@ const MODULES: { cle: string; label: string; icone: LucideIcon }[] = [
   { cle: "archives", label: "Archives", icone: Archive },
   { cle: "roles", label: "Rôles", icone: ShieldCheck },
   { cle: "permissions", label: "Permissions", icone: KeyRound },
+  { cle: "settings", label: "Paramètres", icone: Settings },
+  { cle: "journal", label: "Journal d'activité", icone: History },
 ]
 
 export interface LigneModule {

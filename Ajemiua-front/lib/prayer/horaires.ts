@@ -9,7 +9,13 @@ export const PRIERES = [
 ] as const
 
 export type ClePriere = (typeof PRIERES)[number]["cle"]
-export type Horaires = Record<ClePriere, string> & { ville: string }
+export type Horaires = Record<ClePriere, string> & {
+  ville: string
+  /** Heures d'iqama renseignées par le bureau */
+  iqama?: Partial<Record<ClePriere, string>>
+  /** Prière du vendredi */
+  jumua?: string
+}
 
 export interface ProchainePriere {
   index: number

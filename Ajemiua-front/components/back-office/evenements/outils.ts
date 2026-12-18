@@ -31,6 +31,17 @@ export interface ValeursEvenement {
   membres: boolean
   ressource: Ressource
   lien_resource: string
+  /** Inscriptions ouvertes sur le site */
+  ouvertes: boolean
+  /** Limiter le nombre de places */
+  limiter: boolean
+  places: string
+  /** Prévenir les membres par notification à la publication */
+  notifier: boolean
+  /** Programmer la mise en ligne */
+  programmer: boolean
+  /** AAAA-MM-JJTHH:mm, heure d'Abidjan */
+  programme_le: string
 }
 
 function fuseauValide(tz?: string | null): string {
@@ -76,8 +87,24 @@ export function valeursInitiales(e?: Evenement | null): ValeursEvenement {
     membres: e?.visibilite === "membres",
     ressource: e?.type_resource === "lien" ? "lien" : e?.type_resource === "pdf" ? "pdf" : "aucune",
     lien_resource: e?.lien_resource ?? "",
+    ouvertes: e?.inscriptions_ouvertes !== false,
+    limiter: !!e?.places,
+    places: e?.places ? String(e.places) : "",
+    notifier: true,
+    programmer: estProgramme(e),
+    programme_le: estProgramme(e) ? versSaisie(e?.programme_le, FUSEAU) : "",
   }
 }
+
+/** Publié, mais sa mise en ligne est programmée plus tard (actualités et événements) */
+export const estProgramme = (c?: { statut?: string; programme_le?: string | null } | null) =>
+  !!c?.programme_le && c.statut !== "brouillon" && new Date(c.programme_le).getTime() > Date.now()
+
+/** « 20 déc. à 08:00 » */
+export const dateProgrammee = (iso?: string | null) =>
+  iso ? `${formater(iso, { day: "numeric", month: "short" })} à ${formater(iso, { hour: "2-digit", minute: "2-digit" })}` : ""
+
+export const estBrouillon = (e?: Evenement | null) => e?.statut === "brouillon"
 
 export const extension = (nom: string) => {
   const i = nom.lastIndexOf(".")
@@ -91,14 +118,17 @@ export function tailleLisible(octets: number): string {
 
 /** Où en est l'événement, pour l'étiquette des listes */
 export function etatEvenement(e: Evenement): { label: string; ton: Ton } {
+  if (e.statut === "brouillon") return { label: "Brouillon", ton: "gris" }
   if (estPasse(e)) return { label: "Terminé", ton: "gris" }
   if (e.statut === "archive") return { label: "Archivé", ton: "or" }
+  if (estProgramme(e)) return { label: `Programmé le ${dateProgrammee(e.programme_le)}`, ton: "or" }
   if (e.visibilite === "membres") return { label: "Masqué du site", ton: "gris" }
   return { label: "En ligne", ton: "ok" }
 }
 
 /** Visible sur le site public (même règle que l'API) */
-export const estEnLigne = (e: Evenement) => !estPasse(e) && e.statut !== "archive" && e.visibilite !== "membres"
+export const estEnLigne = (e: Evenement) =>
+  !estPasse(e) && !estProgramme(e) && e.statut !== "archive" && e.statut !== "brouillon" && e.visibilite !== "membres"
 
 /* ------------------------------------------------------------------ inscrits */
 
@@ -117,13 +147,15 @@ function celluleCsv(valeur: string): string {
 
 /** Télécharge la liste des inscrits au format CSV (séparateur « ; », lisible par Excel) */
 export function exporterInscritsCsv(inscrits: InscriptionEvenement[], titre: string) {
-  const entete = ["Nom", "Statut", "Matricule", "E-mail", "Téléphone", "Inscrit le"]
+  const entete = ["Nom", "Statut", "Matricule", "E-mail", "Téléphone", "Présence", "Code du billet", "Inscrit le"]
   const lignes = inscrits.map((i) => [
     nomInscrit(i),
     i.user ? "Membre" : "Invité",
     i.user_matricule || "",
     i.email || "",
     telephoneInscrit(i),
+    i.presence === "present" ? "Présent" : i.presence === "absent" ? "Absent" : "",
+    i.code || "",
     i.created_at ? `${formater(i.created_at, { day: "2-digit", month: "2-digit", year: "numeric" })} ${formater(i.created_at, { hour: "2-digit", minute: "2-digit" })}` : "",
   ])
   const csv = [entete, ...lignes].map((l) => l.map(celluleCsv).join(";")).join("\r\n")

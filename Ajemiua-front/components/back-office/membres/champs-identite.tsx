@@ -10,9 +10,12 @@ export interface Identite {
   telephone: string
   filiere: string
   genre: string
+  email: string
 }
 
-export const IDENTITE_VIDE: Identite = { nom: "", prenom: "", telephone: "", filiere: "", genre: "" }
+export const IDENTITE_VIDE: Identite = { nom: "", prenom: "", telephone: "", filiere: "", genre: "", email: "" }
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Mêmes règles que l'API (nom et prénom ≤ 15, filière ≤ 50, genre M/F) */
 export function verifierIdentite(v: Identite): Partial<Record<keyof Identite, string>> {
@@ -22,10 +25,11 @@ export function verifierIdentite(v: Identite): Partial<Record<keyof Identite, st
   if (!v.telephone.trim()) e.telephone = "Le téléphone est requis."
   if (!v.filiere.trim()) e.filiere = "La filière est requise."
   if (!v.genre) e.genre = "Le genre est requis."
+  if (v.email.trim() && !EMAIL.test(v.email.trim())) e.email = "Adresse e-mail invalide."
   return e
 }
 
-/** Nom, prénom, filière, téléphone, genre : communs à la création et à la modification */
+/** Nom, prénom, filière, téléphone, genre, e-mail : communs à la création et à la modification */
 export function ChampsIdentite({
   valeurs,
   onChange,
@@ -56,7 +60,7 @@ export function ChampsIdentite({
           )}
         </Champ>
       </div>
-      <Champ label="Filière" requis erreur={erreurs.filiere} aide="Ses trois premières lettres forment le début du matricule.">
+      <Champ label="Filière" requis erreur={erreurs.filiere} aide="Ses trois premières lettres commencent le matricule, sauf si les Paramètres prévoient « AJE + numéro ».">
         {(id) => (
           <>
             <input
@@ -97,6 +101,11 @@ export function ChampsIdentite({
           )}
         </Champ>
       </div>
+      <Champ label="E-mail" erreur={erreurs.email} aide="Facultatif.">
+        {(id) => (
+          <input id={id} type="email" inputMode="email" className={CLASSE_SAISIE} value={valeurs.email} onChange={maj("email")} maxLength={254} autoComplete="off" disabled={desactive} aria-invalid={!!erreurs.email} />
+        )}
+      </Champ>
     </>
   )
 }

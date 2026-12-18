@@ -1,6 +1,6 @@
 import { Redirection } from "@/components/back-office/redirection"
 
-/** Fusionnée dans « Rôles et permissions » */
+/** Ancienne adresse des paramètres */
 export default function Page() {
-  return <Redirection vers="/dashboard/roles" />
+  return <Redirection vers="/dashboard/parametres" />
 }

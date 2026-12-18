@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { CalendarDays, History, MessageCircle } from "lucide-react"
+import { Billet } from "@/components/evenements/billet"
 import { LigneEvenement } from "@/components/back-office/ligne-evenement"
 import { CarteInscription } from "@/components/back-office/membre/carte-inscription"
 import { TitreEspace, accorder, useEspaceMembre } from "@/components/back-office/membre/coque-membre"
@@ -15,7 +16,7 @@ import {
   TitreCarte,
   Vide,
 } from "@/components/back-office/ui"
-import { useMesInscriptions } from "@/hooks/use-mes-inscriptions"
+import { useMesInscriptions, type MaParticipation } from "@/hooks/use-mes-inscriptions"
 import { lienEvenement } from "@/lib/evenements"
 
 type Vue = "a-venir" | "passes"
@@ -24,6 +25,10 @@ export default function MesEvenements() {
   const { user } = useEspaceMembre()
   const { aVenir, passees, chargement, erreur, recharger } = useMesInscriptions()
   const [vue, setVue] = useState<Vue>("a-venir")
+  const [billet, setBillet] = useState<MaParticipation | null>(null)
+  // Un événement où le bureau n'a pas fait de pointage ne compte ni pour ni contre
+  const pointes = passees.filter((p) => p.inscription.presence)
+  const presents = pointes.filter((p) => p.inscription.presence === "present").length
 
   return (
     <>
@@ -68,23 +73,41 @@ export default function MesEvenements() {
                 }
               />
             ) : (
-              aVenir.map(({ evenement }, i) => (
-                <CarteInscription key={evenement.id} user={user} evenement={evenement} enAvant={i === 0} />
+              aVenir.map((p, i) => (
+                <CarteInscription
+                  key={p.inscription.id}
+                  user={user}
+                  evenement={p.evenement}
+                  enAvant={i === 0}
+                  onBillet={p.inscription.code ? () => setBillet(p) : undefined}
+                />
               ))
             )
           ) : passees.length === 0 ? (
             <Vide icone={History} titre="Pas encore d'historique" texte="Les événements passés auxquels tu étais inscrit s'afficheront ici." />
           ) : (
             <Carte className="px-5 pb-2 pt-6 sm:px-7">
-              <TitreCarte titre="Historique" action={<span className="text-sm text-gris">{passees.length} événement{passees.length > 1 ? "s" : ""}</span>} />
+              <TitreCarte titre="Historique" action={
+                  <span className="text-sm text-gris">
+                    {pointes.length
+                      ? `${presents} présence${presents > 1 ? "s" : ""} sur ${pointes.length}`
+                      : `${passees.length} événement${passees.length > 1 ? "s" : ""}`}
+                  </span>
+                } />
               <div className="mt-3">
-                {passees.map(({ evenement }) => (
+                {passees.map(({ evenement, inscription }) => (
                   <LigneEvenement
                     key={evenement.id}
                     evenement={evenement}
                     complement={
                       <span>
-                        <Etiquette ton="gris">{accorder(user, "Inscrit", "Inscrite")} · terminé</Etiquette>
+                        {inscription.presence === "present" ? (
+                          <Etiquette ton="ok">{accorder(user, "Présent", "Présente")}</Etiquette>
+                        ) : inscription.presence === "absent" ? (
+                          <Etiquette ton="or">{accorder(user, "Absent", "Absente")}</Etiquette>
+                        ) : (
+                          <Etiquette ton="gris">{accorder(user, "Inscrit", "Inscrite")} · terminé</Etiquette>
+                        )}
                       </span>
                     }
                     actions={
@@ -113,6 +136,13 @@ export default function MesEvenements() {
           </Carte>
         </aside>
       </div>
+
+      <Billet
+        evenement={billet?.evenement ?? null}
+        inscription={billet?.inscription ?? null}
+        nom={`${user.prenom} ${user.nom}`}
+        onFermer={() => setBillet(null)}
+      />
     </>
   )
 }

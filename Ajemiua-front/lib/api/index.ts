@@ -6,12 +6,15 @@
  *   await api.membres.creer({ nom, prenom, telephone })
  *
  * Couches : jetons.ts (session) → client.ts (requête, jeton, rafraîchissement, erreurs)
- * → un module par domaine (auth, membres, contenus, priere, roles, statistiques, push).
+ * → un module par domaine (auth, membres, adhesions, parametres, journal, contenus, priere, roles, statistiques, push).
  * Les erreurs sont des `ErreurApi` (message + erreurs par champ pour les formulaires).
  */
+import { adhesions } from "./adhesions"
 import { auth } from "./auth"
-import { actualites, evenements, galerie, inscriptions, rappels, ressources } from "./contenus"
+import { actualites, archives, evenements, galerie, inscriptions, rappels, ressources } from "./contenus"
+import { journal } from "./journal"
 import { membres } from "./membres"
+import { parametres } from "./parametres"
 import { espaces, horaires } from "./priere"
 import { push } from "./push"
 import { attributions, permissions, permissionsDesRoles, roles } from "./roles"
@@ -20,9 +23,13 @@ import { statistiques } from "./statistiques"
 export const api = {
   auth,
   membres,
+  adhesions,
+  parametres,
+  journal,
   evenements,
   inscriptions,
   actualites,
+  archives,
   galerie,
   ressources,
   rappels,

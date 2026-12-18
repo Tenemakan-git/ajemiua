@@ -1,12 +1,12 @@
 "use client"
 
 import { urlMedia } from "@/lib/api"
-import { CalendarDays, Clock, MapPin } from "lucide-react"
+import { CalendarDays, Clock, MapPin, QrCode } from "lucide-react"
 import { formater, jourISO, majuscule } from "@/lib/dates"
 import { debutEvenement, horaireEvenement, lienEvenement } from "@/lib/evenements"
 import { cn } from "@/lib/utils"
 import type { Evenement, User } from "@/types"
-import { Etiquette, LienBouton } from "../ui"
+import { Bouton, Etiquette, LienBouton } from "../ui"
 import { accorder } from "./coque-membre"
 
 /** « Aujourd'hui », « Demain », « Dans 23 jours » (jours du calendrier d'Abidjan) */
@@ -46,11 +46,14 @@ export function CarteInscription({
   user,
   evenement,
   enAvant,
+  onBillet,
 }: {
   user: User
   evenement: Evenement
   /** la plus proche : bordure bleue */
   enAvant?: boolean
+  /** affiche « Mon billet » */
+  onBillet?: () => void
 }) {
   const horaire = horaireEvenement(evenement)
   return (
@@ -89,7 +92,14 @@ export function CarteInscription({
             </li>
           )}
         </ul>
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap gap-2.5">
+          {onBillet && (
+            <Bouton variante="vert" taille="sm" onClick={onBillet}>
+              <QrCode className="size-4" strokeWidth={1.9} aria-hidden="true" />
+              Mon billet
+              <span className="sr-only"> pour {evenement.titre}</span>
+            </Bouton>
+          )}
           <LienBouton href={lienEvenement(evenement)} variante="discret" taille="sm">
             Voir l&apos;événement
           </LienBouton>

@@ -5,16 +5,19 @@ import Image from "next/image"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
+  Archive,
   BookOpen,
   CalendarDays,
   Clock,
   Globe,
+  History,
   House,
   Image as IconeImage,
   LogOut,
   Menu,
   MessageSquareQuote,
   Newspaper,
+  Settings,
   ShieldCheck,
   UserRound,
   Users,
@@ -66,7 +69,10 @@ export const MENU_BUREAU: { groupe: string; entrees: EntreeMenu[] }[] = [
   {
     groupe: "Réglages",
     entrees: [
+      { label: "Archives", href: "/dashboard/archives", icone: Archive, codes: ["archives:read"] },
       { label: "Rôles et permissions", href: "/dashboard/roles", icone: ShieldCheck, codes: ["roles:read", "permissions:read"] },
+      { label: "Journal d'activité", href: "/dashboard/journal", icone: History, codes: ["journal:read"] },
+      { label: "Paramètres", href: "/dashboard/parametres", icone: Settings, codes: ["settings:read"] },
     ],
   },
 ]
@@ -146,7 +152,7 @@ function MenuLateral({ onNaviguer }: { onNaviguer?: () => void }) {
         </Link>
         {user && (
           <div className="mt-2 flex items-center gap-3 rounded-2xl bg-white/[.07] p-3">
-            <Avatar nom={nom} taille={40} />
+            <Avatar nom={nom} photo={user.photo} taille={40} />
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="truncate text-sm font-bold">{nom}</span>
               <span className="truncate text-xs text-menthe-fonce">

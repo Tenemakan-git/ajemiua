@@ -15,6 +15,8 @@ import {
   Vignette,
 } from "@/components/back-office/contenus/mise-en-page"
 import { ChoixSegmente } from "@/components/back-office/choix-segmente"
+import { dateProgrammee, estProgramme, versSaisie } from "@/components/back-office/evenements/outils"
+import { erreurProgrammation, Reglage, ReglageProgrammation } from "@/components/back-office/reglage"
 import { EtiquetteStatut } from "@/components/back-office/contenus/statut"
 import {
   Bouton,
@@ -43,7 +45,9 @@ const DUREES = [
   { valeur: "14 jours", label: "14 jours" },
 ]
 type Piece = "aucune" | "pdf" | "lien"
-type Onglet = "enLigne" | "archive"
+type Onglet = "enLigne" | "programme" | "brouillon" | "archive"
+
+const estBrouillon = (a: Actualite | null) => a?.statut === "brouillon"
 
 interface Formulaire {
   titre: string
@@ -53,6 +57,9 @@ interface Formulaire {
   duree: string
   piece: Piece
   lien: string
+  programmer: boolean
+  programme_le: string
+  notifier: boolean
 }
 
 const vierge = (): Formulaire => ({
@@ -63,6 +70,9 @@ const vierge = (): Formulaire => ({
   duree: "jamais",
   piece: "aucune",
   lien: "",
+  programmer: false,
+  programme_le: "",
+  notifier: true,
 })
 
 const depuis = (a: Actualite): Formulaire => ({
@@ -73,6 +83,9 @@ const depuis = (a: Actualite): Formulaire => ({
   duree: a.duree || "jamais",
   piece: a.type_resource ?? "aucune",
   lien: a.lien_resource ?? "",
+  programmer: estProgramme(a),
+  programme_le: estProgramme(a) ? versSaisie(a.programme_le) : "",
+  notifier: true,
 })
 
 function pdfsExistants(a: Actualite | null): FichierExistant[] {
@@ -118,7 +131,10 @@ function EditeurActualite({
   const modifiable = edition ? can("news:update") : can("news:create")
   const existants = pdfsExistants(actualite)
   const longueur = aideLongueur(f.titre, TITRE_MAX)
-  const maj = <K extends keyof Formulaire>(cleChamp: K, valeur: Formulaire[K]) => setF((p) => ({ ...p, [cleChamp]: valeur }))
+  const maj = <K extends keyof Formulaire>(cleChamp: K, valeur: Formulaire[K]) => {
+    setF((p) => ({ ...p, [cleChamp]: valeur }))
+    setErreurs((p) => ({ ...p, [cleChamp]: undefined }))
+  }
   const portees = PORTEES.includes(f.type) ? PORTEES : [...PORTEES, f.type]
 
   const valider = () => {
@@ -132,18 +148,28 @@ function EditeurActualite({
       e.lien = "Indique une adresse complète, qui commence par https://"
     if (f.piece === "pdf" && pdfs.length === 0 && !(actualite?.type_resource === "pdf" && existants.length))
       e.pdfs = "Ajoute au moins un PDF."
+    e.programme_le = erreurProgrammation(f.programmer, f.programme_le)
     setErreurs(e)
-    return Object.keys(e).length === 0
+    return !Object.values(e).some(Boolean)
   }
 
-  const enregistrer = async () => {
+  const brouillonActuel = !edition || estBrouillon(actualite)
+  const programmee = estProgramme(actualite)
+  const avantPublication = brouillonActuel || programmee
+
+  const enregistrer = async (statut: "brouillon" | "publie" = "publie") => {
     if (!modifiable || !valider()) return
     const fd = new FormData()
+    fd.append("statut", statut)
     fd.append("titre", f.titre.trim())
     fd.append("contenu", f.contenu.trim())
     fd.append("date", f.date)
     fd.append("type", f.type)
     fd.append("duree", f.duree)
+    if (avantPublication) {
+      fd.append("programme_le", f.programmer ? f.programme_le : "")
+      fd.append("notifier", String(f.notifier))
+    }
     if (image) fd.append("media", image)
     // La pièce jointe n'est envoyée que si elle change : l'API redemande les PDF dès qu'on envoie type_resource=pdf
     if (f.piece === "lien") {
@@ -159,7 +185,7 @@ function EditeurActualite({
     }
     const r = await executer(
       () => (actualite ? api.actualites.modifier(actualite.id, fd) : api.actualites.creer(fd)),
-      edition ? "Actualité enregistrée" : "Actualité publiée",
+      statut === "brouillon" ? "Brouillon enregistré" : f.programmer ? "Mise en ligne programmée" : avantPublication ? "Actualité publiée" : "Actualité enregistrée",
     )
     if (r.ok) onEnregistree(r.valeur)
   }
@@ -199,11 +225,19 @@ function EditeurActualite({
       cle={`${actualite?.id ?? "nouveau"}-${cle}`}
       className="flex-[999_1_560px]"
       lectureSeule={!modifiable}
-      onSubmit={enregistrer}
+      onSubmit={() => enregistrer("publie")}
       etiquette={
         actualite &&
-        (actualite.archived ? (
+        (estBrouillon(actualite) ? (
+          <EtiquetteStatut statut="brouillon" point>
+            Brouillon : pas encore sur le site
+          </EtiquetteStatut>
+        ) : actualite.archived ? (
           <EtiquetteStatut statut="archive" point />
+        ) : programmee ? (
+          <EtiquetteStatut statut="programme" point>
+            Programmée le {dateProgrammee(actualite.programme_le)}
+          </EtiquetteStatut>
         ) : (
           <EtiquetteStatut statut="enLigne" point>
             {actualite.created_at ? `En ligne depuis le ${dateCourte(actualite.created_at)}` : "En ligne"}
@@ -223,19 +257,32 @@ function EditeurActualite({
               Supprimer
             </Bouton>
           )}
-          {actualite && can("news:update") && (
+          {actualite && can("news:update") && !estBrouillon(actualite) && (
             <Bouton variante="discret" taille="sm" onClick={basculerArchive} disabled={enCours}>
               {actualite.archived ? "Remettre en ligne" : "Archiver"}
             </Bouton>
           )}
-          {actualite && !actualite.archived && (
+          {actualite && !actualite.archived && !avantPublication && (
             <LienBouton href={`/actualites/${actualite.id}`} target="_blank" variante="discret" taille="sm">
               Aperçu<span className="sr-only"> (nouvel onglet)</span>
             </LienBouton>
           )}
+          {modifiable && brouillonActuel && (
+            <Bouton variante="discret" taille="sm" onClick={() => enregistrer("brouillon")} disabled={enCours}>
+              Enregistrer le brouillon
+            </Bouton>
+          )}
           {modifiable && (
             <Bouton type="submit" taille="sm" disabled={enCours}>
-              {enCours ? "Envoi…" : edition ? "Enregistrer" : "Publier"}
+              {enCours
+                ? "Envoi…"
+                : brouillonActuel
+                  ? f.programmer
+                    ? "Programmer"
+                    : "Publier"
+                  : programmee && !f.programmer
+                    ? "Publier maintenant"
+                    : "Enregistrer"}
             </Bouton>
           )}
         </>
@@ -341,10 +388,24 @@ function EditeurActualite({
         </div>
       </div>
 
-      {!edition && (
-        <p className="rounded-2xl bg-bleu-pale px-4 py-3 text-sm text-surtitre">
-          À la publication, les membres qui ont activé les notifications sont prévenus.
-        </p>
+      {avantPublication && (
+        <div className="flex flex-col gap-4 border-t border-[#EEF2EF] pt-4">
+          <ReglageProgrammation
+            actif={f.programmer}
+            date={f.programme_le}
+            onActif={(v) => maj("programmer", v)}
+            onDate={(v) => maj("programme_le", v)}
+            erreur={erreurs.programme_le}
+            disabled={!modifiable}
+          />
+          <Reglage
+            label="Prévenir les membres"
+            aide="Une notification part à la mise en ligne (pas pour un brouillon)."
+            actif={f.notifier}
+            onChange={(v) => maj("notifier", v)}
+            disabled={!modifiable}
+          />
+        </div>
       )}
     </CarteEditeur>
   )
@@ -371,10 +432,12 @@ export default function PageActualites() {
     () => [...donnees].sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id - a.id),
     [donnees],
   )
-  const enLigne = triees.filter((a) => !a.archived)
-  const archivees = triees.filter((a) => a.archived)
+  const brouillons = triees.filter((a) => estBrouillon(a))
+  const programmees = triees.filter((a) => !a.archived && estProgramme(a))
+  const enLigne = triees.filter((a) => !a.archived && !estBrouillon(a) && !estProgramme(a))
+  const archivees = triees.filter((a) => a.archived && !estBrouillon(a))
   const q = recherche.trim().toLowerCase()
-  const visibles = (onglet === "enLigne" ? enLigne : archivees).filter(
+  const visibles = (onglet === "enLigne" ? enLigne : onglet === "programme" ? programmees : onglet === "brouillon" ? brouillons : archivees).filter(
     (a) => !q || `${a.titre} ${a.contenu}`.toLowerCase().includes(q),
   )
 
@@ -415,6 +478,10 @@ export default function PageActualites() {
             onChange={setOnglet}
             onglets={[
               { cle: "enLigne", label: "En ligne", nombre: enLigne.length },
+              ...(programmees.length || onglet === "programme"
+                ? [{ cle: "programme" as const, label: "Programmées", nombre: programmees.length }]
+                : []),
+              { cle: "brouillon", label: "Brouillons", nombre: brouillons.length },
               { cle: "archive", label: "Archivées", nombre: archivees.length },
             ]}
           />
@@ -430,7 +497,11 @@ export default function PageActualites() {
                   ? "Aucune actualité ne correspond à ta recherche."
                   : onglet === "enLigne"
                     ? "Aucune actualité en ligne."
-                    : "Aucune actualité archivée."}
+                    : onglet === "programme"
+                      ? "Aucune actualité programmée."
+                      : onglet === "brouillon"
+                      ? "Aucun brouillon."
+                      : "Aucune actualité archivée."}
               </VideCompact>
             }
           >
@@ -449,7 +520,7 @@ export default function PageActualites() {
                     <>
                       {a.type && <Etiquette ton="bleu">{a.type}</Etiquette>}
                       <span>{dateCourte(a.date)}</span>
-                      <EtiquetteStatut statut={a.archived ? "archive" : "enLigne"} />
+                      <EtiquetteStatut statut={estBrouillon(a) ? "brouillon" : a.archived ? "archive" : estProgramme(a) ? "programme" : "enLigne"} />
                     </>
                   }
                 />
@@ -464,7 +535,9 @@ export default function PageActualites() {
           onSupprimer={suppression.demander}
           onEnregistree={(a) => {
             setSelectionId(a.id)
-            if (a.archived) setOnglet("archive")
+            if (estBrouillon(a)) setOnglet("brouillon")
+            else if (a.archived) setOnglet("archive")
+            else if (estProgramme(a)) setOnglet("programme")
             else setOnglet("enLigne")
             recharger()
           }}

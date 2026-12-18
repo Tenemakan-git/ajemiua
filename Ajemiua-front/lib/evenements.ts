@@ -26,6 +26,21 @@ export const horaireEvenement = (e: Evenement): string => {
 export const resumeEvenement = (e: Evenement): string =>
   [e.date_debut ? heure(e.date_debut) : "", e.lieu_nom].filter(Boolean).join(" · ")
 
+/** Pourquoi on ne peut pas s'inscrire (null = inscription possible) */
+export function inscriptionImpossible(e: Evenement): "complet" | "fermee" | null {
+  if (e.inscriptions_ouvertes === false) return "fermee"
+  if (e.places_restantes === 0) return "complet"
+  return null
+}
+
+export const LIBELLE_INSCRIPTION_IMPOSSIBLE = { complet: "Complet", fermee: "Inscriptions fermées" } as const
+
+/** « 12 places restantes » (rien si le nombre de places n'est pas limité) */
+export const placesRestantes = (e: Evenement): string | null =>
+  e.places_restantes == null || e.places_restantes === 0
+    ? null
+    : `${e.places_restantes} place${e.places_restantes > 1 ? "s" : ""} restante${e.places_restantes > 1 ? "s" : ""}`
+
 export const lienEvenement = (e: Evenement) => `/evenements#evt-${e.id}`
 
-export const chargerEvenements = () => api.evenements.lister()
+export const chargerEvenements = () => api.evenements.listerPublic()

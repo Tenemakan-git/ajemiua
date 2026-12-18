@@ -31,7 +31,10 @@ import type { PrayerTimeConfig } from "@/types"
 type Selection = number | "nouvelle" | null
 type Vue = "grille" | "historique"
 
-const hhmm = (v?: string) => (v ? v.slice(0, 5) : "")
+const hhmm = (v?: string | null) => (v ? v.slice(0, 5) : "")
+
+const TOUTES = PRIERES.map((p) => p.cle as string)
+const cleIqama = (cle: string) => `${cle}_iqama` as "fajr_iqama" | "dhuhr_iqama" | "asr_iqama" | "maghrib_iqama" | "isha_iqama"
 
 function saisieDepuis(g: PrayerTimeConfig): HorairesSaisis {
   return {
@@ -44,6 +47,13 @@ function saisieDepuis(g: PrayerTimeConfig): HorairesSaisis {
     asr: hhmm(g.asr),
     maghrib: hhmm(g.maghrib),
     isha: hhmm(g.isha),
+    fajr_iqama: hhmm(g.fajr_iqama),
+    dhuhr_iqama: hhmm(g.dhuhr_iqama),
+    asr_iqama: hhmm(g.asr_iqama),
+    maghrib_iqama: hhmm(g.maghrib_iqama),
+    isha_iqama: hhmm(g.isha_iqama),
+    jumua: hhmm(g.jumua),
+    adhan_prieres: g.adhan_prieres ?? TOUTES,
     is_active: Boolean(g.is_active),
   }
 }
@@ -61,6 +71,13 @@ function saisieNouvelle(reference?: PrayerTimeConfig): HorairesSaisis {
     asr: base?.asr ?? "",
     maghrib: base?.maghrib ?? "",
     isha: base?.isha ?? "",
+    fajr_iqama: base?.fajr_iqama ?? "",
+    dhuhr_iqama: base?.dhuhr_iqama ?? "",
+    asr_iqama: base?.asr_iqama ?? "",
+    maghrib_iqama: base?.maghrib_iqama ?? "",
+    isha_iqama: base?.isha_iqama ?? "",
+    jumua: base?.jumua ?? "",
+    adhan_prieres: base?.adhan_prieres ?? TOUTES,
     is_active: true,
   }
 }
@@ -265,30 +282,96 @@ export function CarteHoraires() {
             )}
           </div>
 
-          <ul className="overflow-hidden rounded-2xl border border-trait">
-            {PRIERES.map((p) => (
-              <li
-                key={p.cle}
-                className="flex items-center gap-4 border-t border-[#EEF2EF] px-4 py-3 first:border-t-0 sm:px-5"
-              >
-                <label htmlFor={`heure-${p.cle}`} className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
-                  <b className="text-[15px] text-encre">{p.nom}</b>
-                  <span lang="ar" dir="rtl" className="font-arabic text-lg text-gris">
-                    {p.arabe}
-                  </span>
-                </label>
-                <input
-                  id={`heure-${p.cle}`}
-                  type="time"
-                  required
-                  value={saisie[p.cle]}
-                  disabled={!modifiable}
-                  onChange={(e) => changer(p.cle, e.target.value)}
-                  className={cn(CLASSE_SAISIE, "min-h-11 w-[132px] flex-none tabular-nums")}
-                />
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-x-auto rounded-2xl border border-trait">
+            <table className="w-full min-w-[560px] border-collapse text-left">
+              <caption className="sr-only">Heures de l&apos;adhan et de l&apos;iqama, et adhan joué sur le site</caption>
+              <thead>
+                <tr className="bg-brume text-xs font-bold uppercase tracking-[.06em] text-gris">
+                  <th scope="col" className="px-4 py-2.5 sm:px-5">Prière</th>
+                  <th scope="col" className="px-2 py-2.5">Adhan</th>
+                  <th scope="col" className="px-2 py-2.5">Iqama</th>
+                  <th scope="col" className="px-4 py-2.5 text-right sm:px-5">Sur les téléphones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {PRIERES.map((p) => {
+                  const joue = (saisie.adhan_prieres ?? TOUTES).includes(p.cle)
+                  return (
+                    <tr key={p.cle} className="border-t border-[#EEF2EF]">
+                      <th scope="row" className="px-4 py-3 font-normal sm:px-5">
+                        <span className="flex flex-wrap items-baseline gap-x-3">
+                          <b className="text-[15px] text-encre">{p.nom}</b>
+                          <span lang="ar" dir="rtl" className="font-arabic text-lg text-gris">
+                            {p.arabe}
+                          </span>
+                        </span>
+                      </th>
+                      <td className="px-2 py-3">
+                        <input
+                          aria-label={`Adhan de ${p.nom}`}
+                          type="time"
+                          required
+                          value={saisie[p.cle]}
+                          disabled={!modifiable}
+                          onChange={(e) => changer(p.cle, e.target.value)}
+                          className={cn(CLASSE_SAISIE, "min-h-11 w-[124px] tabular-nums")}
+                        />
+                      </td>
+                      <td className="px-2 py-3">
+                        <input
+                          aria-label={`Iqama de ${p.nom} (facultatif)`}
+                          type="time"
+                          value={saisie[cleIqama(p.cle)] ?? ""}
+                          disabled={!modifiable}
+                          onChange={(e) => changer(cleIqama(p.cle), e.target.value)}
+                          className={cn(CLASSE_SAISIE, "min-h-11 w-[124px] tabular-nums")}
+                        />
+                      </td>
+                      <td className="px-4 py-3 sm:px-5">
+                        <span className="flex items-center justify-end gap-2.5 text-sm text-gris">
+                          <span aria-hidden="true">{joue ? "Adhan joué" : "Silencieux"}</span>
+                          <Interrupteur
+                            actif={joue}
+                            label={`Jouer l'adhan de ${p.nom} sur le site`}
+                            disabled={!modifiable}
+                            onChange={(v) =>
+                              changer(
+                                "adhan_prieres",
+                                v
+                                  ? TOUTES.filter((c) => c === p.cle || (saisie.adhan_prieres ?? TOUTES).includes(c))
+                                  : (saisie.adhan_prieres ?? TOUTES).filter((c) => c !== p.cle),
+                              )
+                            }
+                          />
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+                <tr className="border-t border-[#EEF2EF] bg-[#FBFCFB]">
+                  <th scope="row" className="px-4 py-3 font-normal sm:px-5">
+                    <span className="flex flex-wrap items-baseline gap-x-3">
+                      <b className="text-[15px] text-encre">Jumu&apos;a</b>
+                      <span className="text-[13px] text-gris">vendredi</span>
+                    </span>
+                  </th>
+                  <td className="px-2 py-3" colSpan={3}>
+                    <input
+                      aria-label="Heure de la prière du vendredi (facultatif)"
+                      type="time"
+                      value={saisie.jumua ?? ""}
+                      disabled={!modifiable}
+                      onChange={(e) => changer("jumua", e.target.value)}
+                      className={cn(CLASSE_SAISIE, "min-h-11 w-[124px] tabular-nums")}
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="-mt-2 text-[13px] text-gris">
+            L&apos;iqama et le Jumu&apos;a sont facultatifs. Une prière « silencieuse » s&apos;affiche sur le site sans jouer l&apos;adhan.
+          </p>
 
           <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-4">
             <Champ label="Applicable à partir du" requis>

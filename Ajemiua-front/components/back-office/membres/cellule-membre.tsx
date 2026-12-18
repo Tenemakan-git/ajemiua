@@ -10,7 +10,7 @@ export function CelluleMembre({ membre }: { membre: User }) {
   const nom = nomComplet(membre) || membre.matricule
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <Avatar nom={nom} taille={38} />
+      <Avatar nom={nom} photo={membre.photo} taille={38} />
       <span className="flex min-w-0 flex-col gap-0.5">
         <b className="truncate text-sm text-encre">{nom}</b>
         <span className="truncate text-[13px] text-gris">

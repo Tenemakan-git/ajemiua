@@ -5,6 +5,7 @@ import { Etiquette, type Ton } from "@/components/back-office/ui"
 const STATUTS = {
   publie: { label: "Publiée", ton: "ok" },
   enLigne: { label: "En ligne", ton: "ok" },
+  programme: { label: "Programmée", ton: "or" },
   brouillon: { label: "Brouillon", ton: "gris" },
   archive: { label: "Archivée", ton: "gris" },
   masque: { label: "Masquée", ton: "gris" },

@@ -6,7 +6,7 @@ import { Bandeau } from "@/components/site/bandeau"
 import { BlocDate, Bouton, FilAriane } from "@/components/site/elements"
 import { useMaintenant } from "@/hooks/use-maintenant"
 import { dateLongue } from "@/lib/dates"
-import { debutEvenement, horaireEvenement } from "@/lib/evenements"
+import { debutEvenement, horaireEvenement, inscriptionImpossible, LIBELLE_INSCRIPTION_IMPOSSIBLE, placesRestantes } from "@/lib/evenements"
 import { PHOTOS } from "@/lib/site"
 import type { Evenement } from "@/types"
 import { imageEvenement } from "./outils"
@@ -110,11 +110,16 @@ export function ALaUne({
               <Check className="size-[18px]" aria-hidden="true" />
               Vous êtes inscrit
             </span>
+          ) : inscriptionImpossible(e) ? (
+            <span className="inline-flex min-h-[58px] items-center rounded-full bg-white/15 px-7 font-bold">
+              {LIBELLE_INSCRIPTION_IMPOSSIBLE[inscriptionImpossible(e)!]}
+            </span>
           ) : (
             <Bouton variante="blanc" taille="lg" className="min-h-[58px] px-[34px]" onClick={() => onInscrire(e)}>
               S’inscrire
             </Bouton>
           )}
+          {placesRestantes(e) && <span className="text-sm font-semibold text-menthe">{placesRestantes(e)}</span>}
           <Bouton variante="contourClair" className="min-h-[58px] px-6" onClick={() => onAgenda(e)}>
             <CalendarPlus className="size-[18px]" aria-hidden="true" />
             Ajouter à l’agenda

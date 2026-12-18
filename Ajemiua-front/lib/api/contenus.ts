@@ -8,6 +8,7 @@
  */
 import type {
   Actualite,
+  Archive,
   Evenement,
   GalerieMedia,
   InscriptionEvenement,
@@ -18,7 +19,12 @@ import { crud, http, liste } from "./client"
 
 /* ------------------------------------------------------------------ événements */
 
-export const evenements = crud<Evenement, FormData>("/api/evenements/", "les événements")
+const evenementsCrud = crud<Evenement, FormData | Partial<Evenement>>("/api/evenements/", "les événements")
+export const evenements = {
+  ...evenementsCrud,
+  /** Événements publiés, publics et à venir (sans brouillons ni événements réservés) */
+  listerPublic: () => evenementsCrud.lister({ auth: "non" }),
+}
 
 const INSCRIPTIONS = "/api/inscriptions-evenement/"
 
@@ -44,12 +50,31 @@ export const inscriptions = {
   /** Inscription d'un membre connecté ({evenement}) ou d'un invité ({evenement, nom_complet, email}) */
   inscrire: (donnees: NouvelleInscription) =>
     http.post<InscriptionEvenement>(INSCRIPTIONS, donnees, { messageParDefaut: "L'inscription a échoué." }),
+  /** Pointage à l'entrée avec le code du billet (events:update) */
+  pointer: (code: string, evenement?: number) =>
+    http.post<{ deja_pointe: boolean; inscription: InscriptionEvenement }>(
+      `${INSCRIPTIONS}pointer/`,
+      { code, evenement },
+      { auth: "oui", messageParDefaut: "Le pointage a échoué." },
+    ),
+  /** Correction à la main ; null = pas encore pointé */
+  marquerPresence: (id: number, presence: InscriptionEvenement["presence"]) =>
+    http.patch<InscriptionEvenement>(`${INSCRIPTIONS}${id}/presence/`, { presence }, { auth: "oui" }),
   supprimer: (id: number) => http.delete(`${INSCRIPTIONS}${id}/`, { auth: "oui", messageParDefaut: "La suppression a échoué." }),
 }
 
 /* ------------------------------------------------------------------ actualités */
 
-export const actualites = crud<Actualite, FormData>("/api/actualites/", "les actualités")
+const actualitesCrud = crud<Actualite, FormData | Partial<Actualite>>("/api/actualites/", "les actualités")
+export const actualites = {
+  ...actualitesCrud,
+  /** Actualités publiées (sans les brouillons) */
+  listerPublic: () => actualitesCrud.lister({ auth: "non" }),
+}
+
+/* ------------------------------------------------------------------ archives (archives:*) */
+
+export const archives = crud<Archive, Partial<Archive>>("/api/archives/", "les archives")
 
 /* ------------------------------------------------------------------ galerie */
 

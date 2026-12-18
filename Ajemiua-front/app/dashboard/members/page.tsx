@@ -19,18 +19,20 @@ import {
   type Colonne,
 } from "@/components/back-office/ui"
 import { ActionsMembre } from "@/components/back-office/membres/actions-membre"
+import { DemandesAdhesion } from "@/components/back-office/membres/demandes-adhesion"
 import { CelluleMembre, RolesMembre, StatutCompte, StatutMotDePasse } from "@/components/back-office/membres/cellule-membre"
 import { exporterMembresPdf, MATRICULE_SYSTEME, nomComplet, rolesDe } from "@/components/back-office/membres/outils"
 import { PanneauCreation } from "@/components/back-office/membres/panneau-creation"
 import { PanneauImport } from "@/components/back-office/membres/panneau-import"
 import { PanneauModification } from "@/components/back-office/membres/panneau-modification"
+import { ReinitialisationMotDePasse } from "@/components/back-office/membres/reinitialisation-mot-de-passe"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useAuth } from "@/contexts/AuthContext"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
-import type { Role, User } from "@/types"
+import type { DemandeAdhesion, Role, User } from "@/types"
 
 type Filtre = "tous" | "actifs" | "desactives" | "mdp"
 
@@ -60,6 +62,7 @@ function PageMembres() {
   const peutGererRoles = can("roles:update")
 
   const membres = useChargement<User[]>(() => (peutLire ? api.membres.lister() : Promise.resolve([])), [], [peutLire])
+  const demandes = useChargement<DemandeAdhesion[]>(() => (peutLire ? api.adhesions.lister() : Promise.resolve([])), [], [peutLire])
   const listeRoles = useChargement<Role[]>(
     () => (can("roles:read") ? api.roles.lister() : Promise.resolve([])),
     [],
@@ -67,6 +70,7 @@ function PageMembres() {
   )
 
   const [filtre, setFiltre] = useState<Filtre>("tous")
+  const [vueDemandes, setVueDemandes] = useState(false)
   const [recherche, setRecherche] = useState("")
   const [filiere, setFiliere] = useState("")
   const [roleFiltre, setRoleFiltre] = useState("")
@@ -77,18 +81,21 @@ function PageMembres() {
   const [creation, setCreation] = useState(false)
   const [importation, setImportation] = useState(false)
   const [enEdition, setEnEdition] = useState<User | null>(null)
+  const [aReinitialiser, setAReinitialiser] = useState<User | null>(null)
   const [aSupprimer, setASupprimer] = useState<User | null>(null)
   const [suppression, setSuppression] = useState(false)
   const [exportEnCours, setExportEnCours] = useState(false)
 
-  // Raccourcis du tableau de bord : ?nouveau=1 et ?import=1
+  // Raccourcis du tableau de bord : ?nouveau=1, ?import=1 et ?demandes=1
   useEffect(() => {
     const nouveau = parametres.get("nouveau") === "1"
     const importer = parametres.get("import") === "1"
-    if (!nouveau && !importer) return
+    const versDemandes = parametres.get("demandes") === "1"
+    if (!nouveau && !importer && !versDemandes) return
+    if (versDemandes) setVueDemandes(true)
     if (peutCreer) {
       if (nouveau) setCreation(true)
-      else setImportation(true)
+      else if (importer) setImportation(true)
     }
     router.replace(chemin, { scroll: false })
   }, [parametres, peutCreer, router, chemin])
@@ -259,6 +266,7 @@ function PageMembres() {
           membre={u}
           onModifier={peutModifier ? () => setEnEdition(u) : undefined}
           onBasculer={peutModifier && u.id !== user?.id ? () => basculer([u], !u.is_member) : undefined}
+          onReinitialiser={peutModifier && u.id !== user?.id ? () => setAReinitialiser(u) : undefined}
           onSupprimer={peutSupprimer && !estProtege(u) ? () => setASupprimer(u) : undefined}
         />
       ),
@@ -279,7 +287,7 @@ function PageMembres() {
     <PageBureau
       surtitre="Communauté"
       titre="Membres"
-      sousTitre="Les comptes sont créés ici : pas d'inscription publique. Chaque membre se connecte avec son matricule."
+      sousTitre="Crée les comptes ici, ou valide les demandes d'adhésion. Chaque membre se connecte avec son matricule."
       actions={
         <>
           <Bouton variante="discret" taille="sm" onClick={exporter} disabled={exportEnCours || !affiches.length}>
@@ -305,16 +313,21 @@ function PageMembres() {
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <Onglets
             label="Filtrer les membres"
-            actif={filtre}
-            onChange={setFiltre}
+            actif={vueDemandes ? "demandes" : filtre}
+            onChange={(cle: Filtre | "demandes") => {
+              setVueDemandes(cle === "demandes")
+              if (cle !== "demandes") setFiltre(cle)
+              setSelection([])
+            }}
             onglets={[
               { cle: "tous", label: "Tous", nombre: nombres.tous },
               { cle: "actifs", label: "Actifs", nombre: nombres.actifs },
               { cle: "desactives", label: "Désactivés", nombre: nombres.desactives },
               { cle: "mdp", label: "Mot de passe à changer", nombre: nombres.mdp },
+              { cle: "demandes", label: "Demandes", nombre: demandes.donnees.filter((d) => d.statut === "en_attente").length },
             ]}
           />
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center", vueDemandes && "hidden")}>
             <Recherche
               valeur={recherche}
               onChange={setRecherche}
@@ -382,7 +395,9 @@ function PageMembres() {
           </div>
         )}
 
-        {membres.erreur ? (
+        {vueDemandes ? (
+          <DemandesAdhesion etat={demandes} peutTraiter={peutCreer} onMembreCree={membres.recharger} />
+        ) : membres.erreur ? (
           <MessageErreur onReessayer={membres.recharger}>{membres.erreur}</MessageErreur>
         ) : membres.chargement ? (
           <Squelette lignes={6} />
@@ -482,7 +497,16 @@ function PageMembres() {
             setEnEdition(null)
             toast({ title: "Membre modifié", description: "Les informations ont été enregistrées." })
           }}
+          onPhotoChangee={remplacer}
+          onReinitialiser={(m) => {
+            setEnEdition(null)
+            setAReinitialiser(m)
+          }}
         />
+      )}
+
+      {peutModifier && (
+        <ReinitialisationMotDePasse membre={aReinitialiser} onFermer={() => setAReinitialiser(null)} onReinitialise={remplacer} />
       )}
 
       <ConfirmDialog

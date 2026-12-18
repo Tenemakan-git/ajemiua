@@ -22,10 +22,11 @@ import {
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { estPasse, parDate } from "@/lib/evenements"
+import { estBrouillon } from "@/components/back-office/evenements/outils"
 import { cn } from "@/lib/utils"
 import type { Evenement } from "@/types"
 
-type Periode = "a-venir" | "passes" | "tous"
+type Periode = "a-venir" | "passes" | "brouillons" | "tous"
 
 export default function EvenementsBureau() {
   const { can } = usePermissions()
@@ -40,22 +41,25 @@ export default function EvenementsBureau() {
   const [type, setType] = useState("")
   const [aSupprimer, setASupprimer] = useState<Evenement | null>(null)
 
-  const aVenir = useMemo(() => donnees.filter((e) => !estPasse(e)).sort(parDate), [donnees])
-  const passes = useMemo(() => donnees.filter((e) => estPasse(e)).sort((a, b) => parDate(b, a)), [donnees])
+  const publies = useMemo(() => donnees.filter((e) => !estBrouillon(e)), [donnees])
+  const brouillons = useMemo(() => donnees.filter(estBrouillon).sort(parDate), [donnees])
+  const aVenir = useMemo(() => publies.filter((e) => !estPasse(e)).sort(parDate), [publies])
+  const passes = useMemo(() => publies.filter((e) => estPasse(e)).sort((a, b) => parDate(b, a)), [publies])
   const types = useMemo(
     () => [...new Set(donnees.map((e) => e.type?.trim()).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b, "fr")),
     [donnees],
   )
 
   const affiches = useMemo(() => {
-    const base = periode === "a-venir" ? aVenir : periode === "passes" ? passes : [...aVenir, ...passes]
+    const base =
+      periode === "a-venir" ? aVenir : periode === "passes" ? passes : periode === "brouillons" ? brouillons : [...brouillons, ...aVenir, ...passes]
     const q = recherche.trim().toLowerCase()
     return base.filter(
       (e) =>
         (!type || e.type?.trim() === type) &&
         (!q || [e.titre, e.type, e.lieu_nom, e.lieu_adresse].filter(Boolean).join(" ").toLowerCase().includes(q)),
     )
-  }, [periode, aVenir, passes, recherche, type])
+  }, [periode, aVenir, passes, brouillons, recherche, type])
 
   if (!peutLire) {
     return (
@@ -87,6 +91,7 @@ export default function EvenementsBureau() {
           onglets={[
             { cle: "a-venir", label: "À venir", nombre: aVenir.length },
             { cle: "passes", label: "Passés", nombre: passes.length },
+            ...(brouillons.length ? [{ cle: "brouillons" as const, label: "Brouillons", nombre: brouillons.length }] : []),
             { cle: "tous", label: "Tous", nombre: donnees.length },
           ]}
         />
@@ -121,7 +126,7 @@ export default function EvenementsBureau() {
       ) : affiches.length === 0 ? (
         <Vide
           icone={CalendarDays}
-          titre={recherche || type ? "Aucun événement ne correspond" : periode === "passes" ? "Aucun événement passé" : "Aucun événement à venir"}
+          titre={recherche || type ? "Aucun événement ne correspond" : periode === "passes" ? "Aucun événement passé" : periode === "brouillons" ? "Aucun brouillon" : "Aucun événement à venir"}
           texte={recherche || type ? "Essayez un autre mot ou un autre type." : undefined}
           action={
             !recherche && !type && can("events:create") ? (
