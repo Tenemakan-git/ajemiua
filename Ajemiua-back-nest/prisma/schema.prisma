@@ -1,0 +1,513 @@
+// Schéma AJEMIUA (conventions Nest / Prisma, comme primadi-api) :
+//  - modèles en PascalCase, champs en camelCase, tables au pluriel et colonnes en snake_case (@map / @@map) ;
+//  - identifiants Int auto-incrémentés, `created_at` / `updated_at` sur chaque table ;
+//  - noms métier en français (convention du projet AJEMIUA).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ------------------------------------------------------------------ comptes
+
+model Utilisateur {
+  id                Int       @id @default(autoincrement())
+  matricule         String?   @unique @db.VarChar(15)
+  telephone         String?   @unique @db.VarChar(15)
+  nom               String    @db.VarChar(15)
+  prenom            String    @db.VarChar(15)
+  filiere           String?   @db.VarChar(50)
+  genre             String?   @db.VarChar(15)
+  email             String?   @unique @db.VarChar(254)
+  /// Photo de profil (image sur Cloudinary, ou chemin dans UPLOAD_DIR).
+  photo             String?   @db.VarChar(255)
+  /// Hachage bcrypt.
+  password          String    @db.VarChar(255)
+  passwordChanged   Boolean   @default(false) @map("password_changed")
+  /// Membre actif : un compte désactivé ne peut plus se connecter.
+  isMember          Boolean   @default(true) @map("is_member")
+  isActive          Boolean   @default(true) @map("is_active")
+  derniereConnexion DateTime? @map("derniere_connexion")
+  /// Échecs de connexion consécutifs, et fin du blocage qui suit (réglages « Sécurité »).
+  echecsConnexion   Int       @default(0) @map("echecs_connexion")
+  bloqueJusqua      DateTime? @map("bloque_jusqua")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  roles            UtilisateurRole[]
+  appareils        AppareilPush[]
+  jetons           JetonRafraichissement[]
+  rolesCrees       Role[]                  @relation("RoleAuteur")
+  actualites       Actualite[]
+  archives         Archive[]
+  evenements       Evenement[]
+  inscriptions     InscriptionEvenement[]
+  galerie          GalerieMedia[]
+  espacesPriere    EspacePriere[]
+  rappels          RappelIslamique[]
+  ressources       RessourceIslamique[]
+  demandes         DemandeAdhesion[]       @relation("DemandeCompte")
+  demandesTraitees DemandeAdhesion[]       @relation("DemandeTraiteePar")
+  journal          JournalActivite[]
+  pointages        InscriptionEvenement[]  @relation("InscriptionPointeePar")
+
+  @@map("utilisateurs")
+}
+
+/// Rôles d'un utilisateur : source de vérité des droits (exposée aussi par /api/userroles/).
+model UtilisateurRole {
+  id            Int         @id @default(autoincrement())
+  utilisateurId Int         @map("utilisateur_id")
+  roleId        Int         @map("role_id")
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  role          Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([utilisateurId, roleId])
+  @@index([roleId])
+  @@map("utilisateur_roles")
+}
+
+model AppareilPush {
+  id            Int          @id @default(autoincrement())
+  token         String       @unique
+  isActive      Boolean      @default(true) @map("is_active")
+  utilisateurId Int?         @map("utilisateur_id")
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([utilisateurId])
+  @@map("appareils_push")
+}
+
+/// Matricules déjà attribués (même après suppression du compte) : jamais réutilisés.
+model MatriculeUtilise {
+  id        Int      @id @default(autoincrement())
+  matricule String   @unique @db.VarChar(15)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("matricules_utilises")
+}
+
+/// Jetons de rafraîchissement émis (rotation : un jeton utilisé est révoqué).
+model JetonRafraichissement {
+  id            Int          @id @default(autoincrement())
+  jti           String       @unique @db.VarChar(64)
+  utilisateurId Int?         @map("utilisateur_id")
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  expiresAt     DateTime     @map("expires_at")
+  revokedAt     DateTime?    @map("revoked_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([utilisateurId])
+  @@map("jetons_rafraichissement")
+}
+
+// ------------------------------------------------------------------- RBAC
+
+model Role {
+  id           Int               @id @default(autoincrement())
+  type         String            @unique @db.VarChar(20)
+  auteurId     Int?              @map("auteur_id")
+  auteur       Utilisateur?      @relation("RoleAuteur", fields: [auteurId], references: [id], onDelete: SetNull)
+  utilisateurs UtilisateurRole[]
+  permissions  RolePermission[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([auteurId])
+  @@map("roles")
+}
+
+model Permission {
+  id          Int              @id @default(autoincrement())
+  code        String           @unique @db.VarChar(120)
+  label       String           @db.VarChar(255)
+  description String           @default("")
+  roles       RolePermission[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           Int        @id @default(autoincrement())
+  roleId       Int        @map("role_id")
+  permissionId Int        @map("permission_id")
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+// --------------------------------------------------------------- contenus
+
+model Actualite {
+  id              Int            @id @default(autoincrement())
+  titre           String         @db.VarChar(30)
+  contenu         String
+  media           String         @default("") @db.VarChar(255)
+  date            DateTime       @db.Date
+  type            String         @db.VarChar(20)
+  duree           String         @default("jamais") @db.VarChar(20)
+  /// brouillon | publie : un brouillon n'est visible que par le bureau.
+  statut          String         @default("publie") @db.VarChar(20)
+  /// Mise en ligne programmée : invisible du public avant cette date.
+  programmeLe     DateTime?      @map("programme_le")
+  /// La notification de publication a été envoyée (ou volontairement omise).
+  annonceFaite    Boolean        @default(false) @map("annonce_faite")
+  archived        Boolean        @default(false)
+  typeResource    String?        @map("type_resource") @db.VarChar(10)
+  lienResource    String?        @map("lien_resource") @db.VarChar(200)
+  fichierResource String?        @map("fichier_resource") @db.VarChar(255)
+  utilisateurId   Int            @map("utilisateur_id")
+  utilisateur     Utilisateur    @relation(fields: [utilisateurId], references: [id])
+  pdfs            ActualitePdf[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([utilisateurId])
+  @@map("actualites")
+}
+
+model ActualitePdf {
+  id          Int       @id @default(autoincrement())
+  fichier     String    @db.VarChar(255)
+  actualiteId Int       @map("actualite_id")
+  actualite   Actualite @relation(fields: [actualiteId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([actualiteId])
+  @@map("actualite_pdfs")
+}
+
+model Archive {
+  id            Int          @id @default(autoincrement())
+  titre         String       @db.VarChar(30)
+  contenu       String
+  type          String       @db.VarChar(20)
+  utilisateurId Int?         @map("utilisateur_id")
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([utilisateurId])
+  @@map("archives")
+}
+
+model Evenement {
+  id                   Int                    @id @default(autoincrement())
+  titre                String                 @db.VarChar(30)
+  description          String
+  date                 DateTime               @db.Date
+  dateDebut            DateTime?              @map("date_debut")
+  dateFin              DateTime?              @map("date_fin")
+  timezone             String?                @db.VarChar(50)
+  media                String?                @db.VarChar(255)
+  type                 String                 @db.VarChar(20)
+  typeResource         String?                @map("type_resource") @db.VarChar(10)
+  lienResource         String?                @map("lien_resource") @db.VarChar(200)
+  fichierResource      String?                @map("fichier_resource") @db.VarChar(255)
+  /// brouillon | active | annule | archive
+  statut               String                 @default("active") @db.VarChar(20)
+  visibilite           String                 @default("public") @db.VarChar(20)
+  /// Nombre de places (null = sans limite).
+  places               Int?
+  inscriptionsOuvertes Boolean                @default(true) @map("inscriptions_ouvertes")
+  publishedAt          DateTime?              @map("published_at")
+  /// Mise en ligne programmée : invisible du public avant cette date.
+  programmeLe          DateTime?              @map("programme_le")
+  annonceFaite         Boolean                @default(false) @map("annonce_faite")
+  /// Le rappel « 1 heure avant » a été envoyé aux inscrits.
+  rappelEnvoye         Boolean                @default(false) @map("rappel_envoye")
+  lieuNom              String?                @map("lieu_nom") @db.VarChar(100)
+  lieuAdresse          String?                @map("lieu_adresse") @db.VarChar(255)
+  lieuLat              Decimal?               @map("lieu_lat") @db.Decimal(9, 6)
+  lieuLng              Decimal?               @map("lieu_lng") @db.Decimal(9, 6)
+  utilisateurId        Int?                   @map("utilisateur_id")
+  utilisateur          Utilisateur?           @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+  pdfs                 EvenementPdf[]
+  inscriptions         InscriptionEvenement[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([utilisateurId])
+  @@index([date])
+  @@map("evenements")
+}
+
+model EvenementPdf {
+  id          Int       @id @default(autoincrement())
+  fichier     String    @db.VarChar(255)
+  evenementId Int       @map("evenement_id")
+  evenement   Evenement @relation(fields: [evenementId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([evenementId])
+  @@map("evenement_pdfs")
+}
+
+/// Deux index uniques partiels (un membre, ou un e-mail invité, par événement) sont ajoutés
+/// à la main dans la migration initiale : Prisma ne sait pas les décrire.
+model InscriptionEvenement {
+  id            Int          @id @default(autoincrement())
+  nomComplet    String?      @map("nom_complet") @db.VarChar(120)
+  email         String?      @db.VarChar(254)
+  telephone     String?      @db.VarChar(30)
+  statut        String       @default("confirmee") @db.VarChar(20)
+  /// Code du billet (QR) présenté à l'entrée.
+  code          String       @unique @default(dbgenerated("upper(substr(md5(random()::text || clock_timestamp()::text), 1, 10))")) @db.VarChar(16)
+  /// present | absent | null (pas encore pointé)
+  presence      String?      @db.VarChar(10)
+  pointeLe      DateTime?    @map("pointe_le")
+  pointeParId   Int?         @map("pointe_par_id")
+  evenementId   Int          @map("evenement_id")
+  utilisateurId Int?         @map("utilisateur_id")
+  evenement     Evenement    @relation(fields: [evenementId], references: [id], onDelete: Cascade)
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+  pointePar     Utilisateur? @relation("InscriptionPointeePar", fields: [pointeParId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([evenementId])
+  @@index([utilisateurId])
+  @@map("inscriptions_evenement")
+}
+
+model GalerieMedia {
+  id            Int          @id @default(autoincrement())
+  titre         String       @db.VarChar(120)
+  description   String       @default("")
+  type          String       @db.VarChar(10)
+  image         String?      @db.VarChar(255)
+  video         String?      @db.VarChar(255)
+  isActive      Boolean      @default(true) @map("is_active")
+  utilisateurId Int?         @map("utilisateur_id")
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([utilisateurId])
+  @@map("galerie_medias")
+}
+
+model RappelIslamique {
+  id            Int          @id @default(autoincrement())
+  contenuArabe  String?      @map("contenu_arabe")
+  traduction    String?
+  type          String       @db.VarChar(30)
+  rapporterPar  String?      @map("rapporter_par") @db.VarChar(50)
+  source        String?      @db.VarChar(100)
+  utilisateurId Int?         @map("utilisateur_id")
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([utilisateurId])
+  @@map("rappels_islamiques")
+}
+
+model RessourceIslamique {
+  id              Int                         @id @default(autoincrement())
+  titre           String                      @db.VarChar(150)
+  description     String                      @default("")
+  contenu         String                      @default("")
+  type            String                      @db.VarChar(20)
+  categorie       String                      @default("general") @db.VarChar(20)
+  url             String?                     @db.VarChar(200)
+  imageCouverture String?                     @map("image_couverture") @db.VarChar(255)
+  auteurNom       String?                     @map("auteur_nom") @db.VarChar(120)
+  datePublication DateTime?                   @map("date_publication")
+  dureeSecondes   Int?                        @map("duree_secondes")
+  statut          String                      @default("publie") @db.VarChar(20)
+  isFeatured      Boolean                     @default(false) @map("is_featured")
+  utilisateurId   Int?                        @map("utilisateur_id")
+  utilisateur     Utilisateur?                @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+  fichiers        RessourceIslamiqueFichier[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([utilisateurId])
+  @@map("ressources_islamiques")
+}
+
+model RessourceIslamiqueFichier {
+  id          Int                @id @default(autoincrement())
+  fichier     String             @db.VarChar(255)
+  label       String?            @db.VarChar(120)
+  mimeType    String?            @map("mime_type") @db.VarChar(120)
+  ressourceId Int                @map("ressource_id")
+  ressource   RessourceIslamique @relation(fields: [ressourceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([ressourceId])
+  @@map("ressource_fichiers")
+}
+
+// ------------------------------------------------------------------ prière
+
+model HorairesPriere {
+  id            Int      @id @default(autoincrement())
+  city          String   @default("Abidjan") @db.VarChar(120)
+  country       String   @default("Côte d'Ivoire") @db.VarChar(120)
+  timezone      String   @default("Africa/Abidjan") @db.VarChar(64)
+  effectiveDate DateTime @map("effective_date") @db.Date
+  fajr          String   @db.VarChar(5)
+  dhuhr         String   @db.VarChar(5)
+  asr           String   @db.VarChar(5)
+  maghrib       String   @db.VarChar(5)
+  isha          String   @db.VarChar(5)
+  fajrIqama     String?  @map("fajr_iqama") @db.VarChar(5)
+  dhuhrIqama    String?  @map("dhuhr_iqama") @db.VarChar(5)
+  asrIqama      String?  @map("asr_iqama") @db.VarChar(5)
+  maghribIqama  String?  @map("maghrib_iqama") @db.VarChar(5)
+  ishaIqama     String?  @map("isha_iqama") @db.VarChar(5)
+  /// Heure de la prière du vendredi (Jumu'a).
+  jumua         String?  @db.VarChar(5)
+  /// Prières pour lesquelles l'adhan est joué sur le site (les autres restent silencieuses).
+  adhanPrieres  String[] @default(["fajr", "dhuhr", "asr", "maghrib", "isha"]) @map("adhan_prieres")
+  isActive      Boolean  @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("horaires_priere")
+}
+
+/// La base porte aussi la contrainte CHECK (capacity >= 0) (migration initiale).
+model EspacePriere {
+  id            Int          @id @default(autoincrement())
+  name          String       @db.VarChar(150)
+  campus        String       @db.VarChar(150)
+  location      String       @db.VarChar(255)
+  description   String       @default("")
+  capacity      Int?
+  latitude      Decimal?     @db.Decimal(9, 6)
+  longitude     Decimal?     @db.Decimal(9, 6)
+  mapUrl        String       @default("") @map("map_url") @db.VarChar(500)
+  facilities    Json         @default("[]")
+  images        Json         @default("[]")
+  isActive      Boolean      @default(true) @map("is_active")
+  utilisateurId Int?         @map("utilisateur_id")
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([utilisateurId])
+  @@map("espaces_priere")
+}
+
+/// Réglages de l'association (une seule ligne, id = 1).
+model Parametres {
+  id                   Int       @id @default(1)
+  // Association
+  nomComplet           String    @default("Association des Jeunes Étudiants Musulmans de l'IUA") @map("nom_complet") @db.VarChar(150)
+  sigle                String    @default("AJEMIUA") @db.VarChar(20)
+  emailContact         String?   @map("email_contact") @db.VarChar(254)
+  telephone            String?   @db.VarChar(30)
+  adresse              String?   @db.VarChar(255)
+  facebook             String?   @db.VarChar(255)
+  whatsapp             String?   @db.VarChar(255)
+  // Adhésions
+  adhesionsOuvertes    Boolean   @default(true) @map("adhesions_ouvertes")
+  validationDemandes   Boolean   @default(true) @map("validation_demandes")
+  changementMotDePasse Boolean   @default(true) @map("changement_mot_de_passe")
+  /// Mot de passe donné aux nouveaux comptes et après réinitialisation (null = celui de la configuration).
+  motDePasseInitial    String?   @map("mot_de_passe_initial") @db.VarChar(64)
+  /// filiere (INF00126) | aje (AJE00126)
+  prefixeMatricule     String    @default("filiere") @map("prefixe_matricule") @db.VarChar(10)
+  // Notifications
+  notifEvenement       Boolean   @default(true) @map("notif_evenement")
+  notifActualite       Boolean   @default(true) @map("notif_actualite")
+  rappelAvantEvenement Boolean   @default(true) @map("rappel_avant_evenement")
+  rappelDuJour         Boolean   @default(false) @map("rappel_du_jour")
+  heureRappelDuJour    String    @default("07:00") @map("heure_rappel_du_jour") @db.VarChar(5)
+  dernierRappelDuJour  DateTime? @map("dernier_rappel_du_jour") @db.Date
+  // Année universitaire
+  anneeUniversitaire   String?   @map("annee_universitaire") @db.VarChar(9)
+  rentree              DateTime? @db.Date
+  finAnnee             DateTime? @map("fin_annee") @db.Date
+  // Sécurité
+  dureeSessionJours    Int       @default(30) @map("duree_session_jours")
+  tentativesMax        Int       @default(5) @map("tentatives_max")
+  dureeBlocageMinutes  Int       @default(15) @map("duree_blocage_minutes")
+  alerteConnexion      Boolean   @default(false) @map("alerte_connexion")
+
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("parametres")
+}
+
+/// Demande d'adhésion envoyée depuis « Devenir membre », validée ou refusée par le bureau.
+model DemandeAdhesion {
+  id            Int          @id @default(autoincrement())
+  nom           String       @db.VarChar(15)
+  prenom        String       @db.VarChar(15)
+  telephone     String       @db.VarChar(15)
+  email         String?      @db.VarChar(254)
+  filiere       String       @db.VarChar(50)
+  niveau        String?      @db.VarChar(20)
+  genre         String       @db.VarChar(15)
+  /// en_attente | validee | refusee
+  statut        String       @default("en_attente") @db.VarChar(20)
+  motifRefus    String?      @map("motif_refus") @db.VarChar(255)
+  utilisateurId Int?         @map("utilisateur_id")
+  utilisateur   Utilisateur? @relation("DemandeCompte", fields: [utilisateurId], references: [id], onDelete: SetNull)
+  traiteParId   Int?         @map("traite_par_id")
+  traitePar     Utilisateur? @relation("DemandeTraiteePar", fields: [traiteParId], references: [id], onDelete: SetNull)
+  traiteLe      DateTime?    @map("traite_le")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([statut])
+  @@map("demandes_adhesion")
+}
+
+/// Journal des actions du bureau (créations, modifications, suppressions…).
+model JournalActivite {
+  id            Int          @id @default(autoincrement())
+  utilisateurId Int?         @map("utilisateur_id")
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+  /// creer | modifier | supprimer | autre action nommée (valider, refuser, pointer…)
+  action        String       @db.VarChar(30)
+  /// Module au sens des permissions : news, events, members…
+  module        String       @db.VarChar(30)
+  cibleId       Int?         @map("cible_id")
+  libelle       String?      @db.VarChar(200)
+  methode       String       @db.VarChar(10)
+  chemin        String       @db.VarChar(200)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([module])
+  @@map("journal_activite")
+}
