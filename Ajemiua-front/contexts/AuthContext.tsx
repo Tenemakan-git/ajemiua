@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { AuthService } from '@/lib/api/auth'
 import type { User, LoginCredentials, RegisterData, RegisterResponse } from '@/types'
 import { useRouter } from 'next/navigation'
+import { destinationApresConnexion } from '@/lib/api/membre'
 
 interface AuthContextType {
   user: User | null
@@ -79,6 +80,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         matricule: response.matricule!,
         nom: response.nom!,
         prenom: response.prenom!,
+        filiere: response.filiere,
+        genre: response.genre,
         telephone: response.telephone!,
         email: response.email,
         date_joined: response.date_joined!,
@@ -91,11 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setUser(userData)
       const mustChange = (response as any).password_change_required === true || userData.password_changed === false
-      if (mustChange) {
-        router.push('/authentification/change-password')
-      } else {
-        router.push('/')
-      }
+      // Mot de passe à changer d'abord, puis l'espace bureau pour qui a des droits, sinon Mon espace
+      router.push(await destinationApresConnexion({ ...userData, password_changed: mustChange ? false : userData.password_changed }))
     } catch (error) {
       throw error
     }

@@ -8,9 +8,9 @@ import { formater } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import type { RappelIslamique } from "@/types"
 
-type Genre = "verset" | "hadith" | "doua"
+export type Genre = "verset" | "hadith" | "doua"
 
-interface Rappel {
+export interface Rappel {
   genre: Genre
   arabe: string
   traduction: string
@@ -22,7 +22,7 @@ interface Rappel {
 const CARTOUCHE: Record<Genre, string> = { verset: "قرآن كريم", hadith: "حديث شريف", doua: "دعاء" }
 
 // Affichés quand l'association n'a pas encore publié de rappel
-const RAPPELS_DE_BASE: Rappel[] = [
+export const RAPPELS_DE_BASE: Rappel[] = [
   {
     genre: "verset",
     arabe: "وَقُل رَّبِّ زِدْنِي عِلْمًا",
@@ -52,7 +52,7 @@ const RAPPELS_DE_BASE: Rappel[] = [
   },
 ]
 
-function depuisApi(r: RappelIslamique): Rappel {
+export function depuisApi(r: RappelIslamique): Rappel {
   const genre: Genre = r.type === "Hadith" ? "hadith" : r.type === "Verset Coranique" ? "verset" : "doua"
   const reference = genre === "hadith" && r.rapporter_par ? `Rapporté par ${r.rapporter_par}` : r.source || ""
   return { genre, arabe: r.contenu_arabe || "", traduction: r.traduction || "", reference }
