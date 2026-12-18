@@ -284,8 +284,12 @@ export class DataService {
     return await response.json()
   }
 
-  static async getInscriptionsEvenement(evenementId: number): Promise<InscriptionEvenement[]> {
-    const url = `${API_ENDPOINTS.INSCRIPTIONS_EVENEMENT}?evenement=${evenementId}`
+  /** Toutes les inscriptions (sans filtre) si `evenementId` est omis — permission events:read */
+  static async getInscriptionsEvenement(evenementId?: number): Promise<InscriptionEvenement[]> {
+    const url =
+      evenementId === undefined
+        ? API_ENDPOINTS.INSCRIPTIONS_EVENEMENT
+        : `${API_ENDPOINTS.INSCRIPTIONS_EVENEMENT}?evenement=${evenementId}`
     const response = await authFetch(getApiUrl(url), {
       method: "GET",
       headers: getAuthHeaders(),
