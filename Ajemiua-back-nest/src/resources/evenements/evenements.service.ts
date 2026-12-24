@@ -88,6 +88,9 @@ export class EvenementsService {
           ? null
           : Math.max(0, e.places - e._count.inscriptions),
       inscriptions_ouvertes: e.inscriptionsOuvertes,
+      mode_inscription: e.modeInscription,
+      ouverture_inscriptions: iso(e.ouvertureInscriptions),
+      intervenant: e.intervenant,
       programme_le: iso(e.programmeLe),
       published_at: iso(e.publishedAt),
       lieu_nom: e.lieuNom,
@@ -222,6 +225,9 @@ export class EvenementsService {
       visibilite: dto.visibilite,
       places: dto.places,
       inscriptionsOuvertes: dto.inscriptions_ouvertes,
+      modeInscription: dto.mode_inscription,
+      ouvertureInscriptions: dto.ouverture_inscriptions,
+      intervenant: dto.intervenant === '' ? null : dto.intervenant,
       publishedAt: dto.published_at,
       programmeLe: dto.programme_le,
       // Nouvelle heure de début : le rappel « 1 h avant » est à renvoyer

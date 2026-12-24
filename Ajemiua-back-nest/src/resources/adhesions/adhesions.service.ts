@@ -137,6 +137,7 @@ export class AdhesionsService {
         telephone: d.telephone,
         email: d.email,
         filiere: d.filiere,
+        niveau: d.niveau,
         genre: d.genre,
       });
     } catch (e) {

@@ -42,6 +42,7 @@ const versHorairesApi = (p: HorairesPriere) => ({
   isha_iqama: p.ishaIqama,
   jumua: p.jumua,
   adhan_prieres: p.adhanPrieres,
+  methode_calcul: p.methodeCalcul,
   is_active: p.isActive,
   created_at: iso(p.createdAt),
   updated_at: iso(p.updatedAt),
@@ -149,6 +150,7 @@ export class PriereService {
       ishaIqama: dto.isha_iqama,
       jumua: dto.jumua,
       adhanPrieres: dto.adhan_prieres?.map(String),
+      methodeCalcul: dto.methode_calcul,
       isActive: dto.is_active,
     };
     if (id !== null)

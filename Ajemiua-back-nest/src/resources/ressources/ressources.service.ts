@@ -76,6 +76,7 @@ export class RessourcesService {
       duree_secondes: r.dureeSecondes,
       statut: r.statut,
       is_featured: r.isFeatured,
+      telechargements: r.telechargements,
       created_at: iso(r.createdAt),
       updated_at: iso(r.updatedAt),
       user: numOuNull(r.utilisateurId),
@@ -132,6 +133,20 @@ export class RessourcesService {
     if (r.statut !== 'publie' && !peut(user, PermissionCodes.resources.read))
       throw introuvable();
     return this.complet(r);
+  }
+
+  /** Une ouverture ou un téléchargement depuis le site (ressource publiée seulement). */
+  async compterTelechargement(id: number) {
+    const { count } = await this.prisma.ressourceIslamique.updateMany({
+      where: { id, statut: 'publie' },
+      data: { telechargements: { increment: 1 } },
+    });
+    if (!count) throw introuvable();
+    const r = await this.prisma.ressourceIslamique.findUnique({
+      where: { id },
+      select: { telechargements: true },
+    });
+    return { telechargements: r?.telechargements ?? 0 };
   }
 
   async creer(dto: CreerRessourceDto, fichiers: Fichiers, auteurId: number) {

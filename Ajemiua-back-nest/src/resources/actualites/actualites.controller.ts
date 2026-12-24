@@ -87,6 +87,14 @@ export class ActualitesController {
   }
 
   @ApiBearerAuth()
+  @Permissions(news.update)
+  @Post(':id/notifier')
+  @HttpCode(200)
+  notifier(@Param('id') id: string) {
+    return this.actualites.notifier(toId(id));
+  }
+
+  @ApiBearerAuth()
   @Permissions(news.delete)
   @Delete(':id')
   @HttpCode(204)

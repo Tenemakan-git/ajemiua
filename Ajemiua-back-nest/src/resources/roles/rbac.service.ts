@@ -19,10 +19,13 @@ export const roleResume = (
   auteurId: numOuNull(r.auteurId),
 });
 
-/** Rôle au format de l'API : `{id, type, auteur_role}`. */
-export const versRoleApi = (r: Pick<Role, 'id' | 'type' | 'auteurId'>) => ({
+/** Rôle au format de l'API : `{id, type, description, auteur_role}`. */
+export const versRoleApi = (
+  r: Pick<Role, 'id' | 'type' | 'auteurId'> & { description?: string | null },
+) => ({
   id: num(r.id),
   type: r.type,
+  description: r.description ?? null,
   auteur_role: numOuNull(r.auteurId),
 });
 

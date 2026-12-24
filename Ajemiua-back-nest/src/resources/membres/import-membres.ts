@@ -92,6 +92,7 @@ export function lignesVersMembres(
       prenom: lire(l.valeurs, 'prenom'),
       telephone: lire(l.valeurs, 'telephone'),
       filiere: lire(l.valeurs, 'filiere') || null,
+      niveau: lire(l.valeurs, 'niveau') || null,
       genre: lire(l.valeurs, 'genre').toUpperCase() || null,
       email: lire(l.valeurs, 'email') || null,
       default_password: motDePasse,

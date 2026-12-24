@@ -11,6 +11,7 @@ import {
   UploadedFiles,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { AuthenticatedUser } from 'src/auth/types/authenticated-user';
 import { Fichiers, FichierEnvoye } from 'src/infrastructure/storage/fichiers';
 import { FormulaireMultipart } from 'src/resources/commun/formulaire-multipart';
@@ -44,6 +45,15 @@ export class RessourcesController {
     @CurrentUser() user: AuthenticatedUser | null,
   ) {
     return this.service.detail(toId(id), user);
+  }
+
+  /** Compte une ouverture ou un téléchargement depuis le site. */
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post(':id/telechargement')
+  @HttpCode(200)
+  telechargement(@Param('id') id: string) {
+    return this.service.compterTelechargement(toId(id));
   }
 
   @ApiBearerAuth()

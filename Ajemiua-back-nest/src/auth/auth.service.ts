@@ -223,6 +223,7 @@ export class AuthService {
         nom: dto.nom,
         prenom: dto.prenom,
         filiere: dto.filiere,
+        niveau: dto.niveau === '' ? null : dto.niveau,
         genre: dto.genre,
         telephone: dto.telephone,
         email,

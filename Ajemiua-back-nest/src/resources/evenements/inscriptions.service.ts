@@ -112,6 +112,26 @@ export class InscriptionsService {
       throw requeteInvalide(
         'Les inscriptions sont fermées pour cet événement.',
       );
+    if (evenement.modeInscription === 'libre')
+      throw requeteInvalide(
+        "Entrée libre : pas besoin de s'inscrire à cet événement.",
+      );
+    if (
+      evenement.ouvertureInscriptions &&
+      evenement.ouvertureInscriptions > new Date()
+    )
+      throw requeteInvalide(
+        `Les inscriptions ouvrent le ${evenement.ouvertureInscriptions.toLocaleString(
+          'fr-FR',
+          {
+            timeZone: evenement.timezone || 'Africa/Abidjan',
+            day: 'numeric',
+            month: 'long',
+            hour: '2-digit',
+            minute: '2-digit',
+          },
+        )}.`,
+      );
     if (
       evenement.places !== null &&
       (await this.prisma.inscriptionEvenement.count({
@@ -192,13 +212,38 @@ export class InscriptionsService {
     return this.versApi(modifiee);
   }
 
-  /** Pointage à l'entrée avec le code du billet. Un billet déjà pointé est signalé, pas refusé. */
+  /**
+   * Pointage à l'entrée avec le code du billet, ou avec le QR de la carte de membre (son matricule) :
+   * il faut alors préciser l'événement, et le membre doit y être inscrit.
+   * Un billet déjà pointé est signalé, pas refusé.
+   */
   async pointer(dto: PointerDto, acteurId: number) {
     const code = dto.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const i = await this.prisma.inscriptionEvenement.findUnique({
+    let i = await this.prisma.inscriptionEvenement.findUnique({
       where: { code },
       include: { evenement: { select: { titre: true } } },
     });
+    if (!i) {
+      const membre = await this.prisma.utilisateur.findUnique({
+        where: { matricule: dto.code.trim().toUpperCase() },
+        select: { id: true },
+      });
+      if (membre) {
+        if (!dto.evenement)
+          throw requeteInvalide(
+            "Carte de membre : choisis d'abord l'événement à pointer.",
+          );
+        i = await this.prisma.inscriptionEvenement.findFirst({
+          where: {
+            utilisateurId: membre.id,
+            evenementId: Number(dto.evenement),
+          },
+          include: { evenement: { select: { titre: true } } },
+        });
+        if (!i)
+          throw introuvable("Ce membre n'est pas inscrit à cet événement.");
+      }
+    }
     if (!i) throw introuvable('Billet inconnu.');
     if (dto.evenement && Number(dto.evenement) !== i.evenementId)
       throw requeteInvalide(

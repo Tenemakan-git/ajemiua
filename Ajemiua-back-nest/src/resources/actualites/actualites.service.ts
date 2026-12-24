@@ -24,7 +24,7 @@ import {
   TableDocuments,
 } from 'src/resources/commun/pieces-jointes.service';
 import { AnnoncesService } from 'src/resources/publication/annonces.service';
-import { introuvable } from 'src/shared/errors';
+import { introuvable, requeteInvalide } from 'src/shared/errors';
 import { num } from 'src/shared/utils/id';
 import { iso, jour, versJour } from 'src/shared/utils/temps';
 import { CreerActualiteDto, ModifierActualiteDto } from './dto/actualite.dto';
@@ -71,6 +71,7 @@ export class ActualitesService {
       duree: a.duree,
       statut: a.statut,
       programme_le: iso(a.programmeLe),
+      notifiee_le: iso(a.notifieeLe),
       archived: a.archived || actualiteExpiree(a),
       created_at: iso(a.createdAt),
       type_resource: a.typeResource,
@@ -126,6 +127,17 @@ export class ActualitesService {
     const a = await this.trouver(id);
     await this.suivreAnnonce(avant, a, dto.notifier);
     return this.versApi(a);
+  }
+
+  /** Renvoie la notification aux membres (bouton « Envoyer une notification » du bureau). */
+  async notifier(id: number) {
+    const a = await this.trouver(id);
+    if (!this.enLigne(a) || a.archived || actualiteExpiree(a))
+      throw requeteInvalide(
+        'Seule une actualité en ligne peut être annoncée aux membres.',
+      );
+    await this.annonces.envoyerActualite(a);
+    return this.versApi(await this.trouver(id));
   }
 
   private enLigne(a: Actualite) {

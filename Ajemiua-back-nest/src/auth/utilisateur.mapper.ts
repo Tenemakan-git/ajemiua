@@ -16,6 +16,7 @@ export function versUtilisateurApi(
     nom: u.nom,
     prenom: u.prenom,
     filiere: u.filiere,
+    niveau: u.niveau,
     genre: u.genre,
     telephone: u.telephone,
     email: u.email,

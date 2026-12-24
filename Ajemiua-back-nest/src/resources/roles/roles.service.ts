@@ -125,11 +125,16 @@ export class RolesService {
     const role = actuel
       ? await this.prisma.role.update({
           where: { id: actuel.id },
-          data: { type: dto.type, auteurId },
+          data: {
+            type: dto.type,
+            description: dto.description === '' ? null : dto.description,
+            auteurId,
+          },
         })
       : await this.prisma.role.create({
           data: {
             type: dto.type!,
+            description: dto.description || null,
             auteurId: auteurId ?? acteur.utilisateur.id,
           },
         });

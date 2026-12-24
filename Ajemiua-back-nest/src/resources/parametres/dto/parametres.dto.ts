@@ -1,7 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   Booleen,
-  Choix,
   DateJour,
   Email,
   Entier,
@@ -28,6 +27,9 @@ export class ModifierParametresDto {
   @ApiPropertyOptional()
   @Texte({ max: 255, nullable: true })
   whatsapp?: string | null;
+  @ApiPropertyOptional({ description: 'Signature des cartes de membre' })
+  @Texte({ max: 60, nullable: true, vide: true })
+  nom_president?: string | null;
 
   // Adhésions
   @ApiPropertyOptional() @Booleen() adhesions_ouvertes?: boolean;
@@ -36,9 +38,6 @@ export class ModifierParametresDto {
   @ApiPropertyOptional()
   @Texte({ max: 64, nullable: true })
   mot_de_passe_initial?: string | null;
-  @ApiPropertyOptional({ enum: ['filiere', 'aje'] })
-  @Choix(['filiere', 'aje'])
-  prefixe_matricule?: string;
 
   // Notifications
   @ApiPropertyOptional() @Booleen() notif_evenement?: boolean;

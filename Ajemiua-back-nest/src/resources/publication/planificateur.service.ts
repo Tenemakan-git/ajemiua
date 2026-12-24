@@ -113,15 +113,23 @@ export class PlanificateurService
     }
   }
 
-  /** Un rappel par jour, dans l'heure qui suit l'heure choisie (pas d'envoi tardif après un redémarrage). */
+  /**
+   * Un rappel par jour, dans l'heure qui suit l'heure choisie (pas d'envoi tardif après un redémarrage).
+   * Le rappel daté du jour passe en premier, à son heure ; sinon, à tour de rôle parmi ceux sans date.
+   */
   private async rappelDuJour() {
     const p = await this.parametres.lire();
     if (!p.rappelDuJour) return;
     const jour = aujourdhui();
-    const prevu = naifVersUtc(`${jour}T${p.heureRappelDuJour}`).getTime();
+    const date = versJour(jour);
+    const programme = await this.prisma.rappelIslamique.findFirst({
+      where: { datePrevue: date },
+      orderBy: { id: 'asc' },
+    });
+    const heure = programme?.heureNotification || p.heureRappelDuJour;
+    const prevu = naifVersUtc(`${jour}T${heure}`).getTime();
     const retard = Date.now() - prevu;
     if (retard < 0 || retard > 60 * MINUTE) return;
-    const date = versJour(jour);
     const { count } = await this.prisma.parametres.updateMany({
       where: {
         id: 1,
@@ -132,14 +140,23 @@ export class PlanificateurService
       },
       data: { dernierRappelDuJour: date },
     });
-    const total = count ? await this.prisma.rappelIslamique.count() : 0;
-    if (!total) return;
-    // Un rappel différent chaque jour, à tour de rôle
-    const [r] = await this.prisma.rappelIslamique.findMany({
-      orderBy: { id: 'asc' },
-      skip: Math.floor(date.getTime() / (24 * 60 * MINUTE)) % total,
-      take: 1,
-    });
+    if (!count) return;
+    let r = programme;
+    if (!r) {
+      // Un rappel différent chaque jour, à tour de rôle parmi ceux sans date (tous s'il n'y en a pas)
+      const sansDate = await this.prisma.rappelIslamique.count({
+        where: { datePrevue: null },
+      });
+      const where = sansDate ? { datePrevue: null } : {};
+      const total = sansDate || (await this.prisma.rappelIslamique.count());
+      if (!total) return;
+      [r] = await this.prisma.rappelIslamique.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        skip: Math.floor(date.getTime() / (24 * 60 * MINUTE)) % total,
+        take: 1,
+      });
+    }
     const texte = r?.traduction || r?.contenuArabe;
     if (!r || !texte) return;
     this.push.notifierEnArrierePlan(

@@ -70,6 +70,24 @@ export class CreerEvenementDto {
   inscriptions_ouvertes?: boolean;
 
   @ApiPropertyOptional({
+    enum: ['inscription', 'libre'],
+    description: 'libre = entrée libre, sans inscription ni billet',
+  })
+  @Choix(['inscription', 'libre'])
+  mode_inscription?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Ouverture des inscriptions (vide = dès la publication) ; avant : « Bientôt »',
+  })
+  @DateHeure({ nullable: true, champFuseau: 'timezone' })
+  ouverture_inscriptions?: Date | null;
+
+  @ApiPropertyOptional({ example: 'Adama Sanogo' })
+  @Texte({ max: 100, nullable: true, vide: true })
+  intervenant?: string | null;
+
+  @ApiPropertyOptional({
     description:
       'Prévenir les membres par notification à la publication (défaut : oui)',
   })

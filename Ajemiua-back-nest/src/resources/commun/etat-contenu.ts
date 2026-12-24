@@ -6,6 +6,7 @@ export const DUREES_ACTUALITE: Record<string, number> = {
   '24h': 24 * 3600e3,
   '7 jours': 7 * 24 * 3600e3,
   '14 jours': 14 * 24 * 3600e3,
+  '1 mois': 30 * 24 * 3600e3,
 };
 
 /** Actualité dont la durée de publication est dépassée. */

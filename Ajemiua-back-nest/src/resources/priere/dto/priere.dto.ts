@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   Booleen,
+  Choix,
   DateJour,
   Decimal,
   Entier,
@@ -85,6 +86,13 @@ export class CreerHorairesDto {
   })
   @ListeJson()
   adhan_prieres?: unknown[];
+
+  @ApiPropertyOptional({
+    enum: ['mwl', 'egypte', 'umm_al_qura'],
+    description: 'Méthode de calcul des heures proposées (défaut : mwl)',
+  })
+  @Choix(['mwl', 'egypte', 'umm_al_qura'])
+  methode_calcul?: string;
 
   @ApiPropertyOptional()
   @Booleen()

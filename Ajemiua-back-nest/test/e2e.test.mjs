@@ -118,21 +118,28 @@ test('refresh avec rotation + logout', async () => {
   ctx.admin = again.data.tokens;
 });
 
+/** Matricule généré attendu (AJM-IUA-26-0001) et rang d'un matricule (null s'il n'a pas ce format) */
+const AA = String(new Date().getFullYear()).slice(-2);
+const matricule = (n) => `AJM-IUA-${AA}-${String(n).padStart(4, '0')}`;
+const rang = (m) => {
+  const r = new RegExp(`^AJM-IUA-${AA}-(\\d{4})$`).exec(m ?? '');
+  return r ? Number(r[1]) : null;
+};
+
 test('création de membre, matricule généré, 1re connexion, changement de mot de passe', async () => {
   const r = await api('POST', '/auth/admin/users/', {
     token: ctx.admin.access,
     json: { nom: 'Kone', prenom: 'Awa', telephone: '0102030405', filiere: 'Informatique', genre: 'F' },
   });
   assert.equal(r.status, 201, JSON.stringify(r.data));
-  const yy = String(new Date().getFullYear()).slice(-2);
-  assert.equal(r.data.credentials.matricule, `INF000${yy}`);
+  assert.equal(r.data.credentials.matricule, matricule(1));
   const r2 = await api('POST', '/auth/admin/users/', {
     token: ctx.admin.access,
     json: { nom: 'Traore', prenom: 'Ali', telephone: '0102030406', filiere: 'Informatique', genre: 'M' },
   });
-  assert.equal(r2.data.credentials.matricule, `INF001${yy}`, 'le rang doit s\'incrémenter (bug B2)');
+  assert.equal(r2.data.credentials.matricule, matricule(2), 'le rang doit s\'incrémenter (bug B2)');
   ctx.member = r.data;
-  const login = await api('POST', '/login/', { json: { matricule: `INF000${yy}`, password: 'Etudiant123' } });
+  const login = await api('POST', '/login/', { json: { matricule: matricule(1), password: 'Etudiant123' } });
   assert.equal(login.status, 200);
   assert.equal(login.data.password_change_required, true);
   ctx.student = login.data.tokens;
@@ -414,8 +421,8 @@ test('import CSV de membres', async () => {
   assert.equal(r.status, 201, JSON.stringify(r.data));
   assert.equal(r.data.created_count, 2);
   assert.equal(r.data.error_count, 1);
-  const yy = String(new Date().getFullYear()).slice(-2);
-  assert.deepEqual(r.data.created.map((c) => c.credentials.matricule).sort(), [`DRO000${yy}`, `DRO001${yy}`]);
+  const rangs = r.data.created.map((c) => rang(c.credentials.matricule)).sort((a, b) => a - b);
+  assert.equal(rangs[1], rangs[0] + 1, 'deux matricules qui se suivent');
 });
 
 test('suppression de membre et compte désactivé', async () => {
@@ -431,8 +438,8 @@ test('suppression de membre et compte désactivé', async () => {
     token: ctx.admin.access,
     json: { nom: 'Nouveau', prenom: 'N', telephone: '0799999999', filiere: 'Informatique', genre: 'M' },
   });
-  const yy = String(new Date().getFullYear()).slice(-2);
-  assert.equal(reuse.data.credentials.matricule, `INF002${yy}`, 'un matricule supprimé ne doit pas être réattribué');
+  const plusGrand = Math.max(...users.data.map((u) => rang(u.matricule) ?? 0));
+  assert.equal(reuse.data.credentials.matricule, matricule(plusGrand + 1), 'un matricule supprimé ne doit pas être réattribué');
 });
 
 test('jeton invalide → 401 même sur une route publique', async () => {
@@ -472,15 +479,14 @@ test('paramètres : lecture publique limitée, modification, effets sur les comp
 
   const ok = await api('PATCH', '/api/parametres/', {
     token: admin,
-    json: { telephone: '0700112233', prefixe_matricule: 'aje', mot_de_passe_initial: 'Bienvenue2026', tentatives_max: 3, duree_session_jours: 7, rentree: '2026-09-15', fin_annee: '2027-07-01' },
+    json: { telephone: '0700112233', mot_de_passe_initial: 'Bienvenue2026', tentatives_max: 3, duree_session_jours: 7, rentree: '2026-09-15', fin_annee: '2027-07-01' },
   });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   assert.equal(ok.data.rentree, '2026-09-15');
   assert.equal(ok.data.notif_evenement, true, 'les champs absents ne changent pas');
 
-  const yy = String(new Date().getFullYear()).slice(-2);
   const m = await api('POST', '/auth/admin/users/', { token: admin, json: { nom: 'Prefixe', prenom: 'P', telephone: '0744444444', filiere: 'Droit', genre: 'M' } });
-  assert.equal(m.data.credentials.matricule, `AJE000${yy}`);
+  assert.ok(rang(m.data.credentials.matricule), m.data.credentials.matricule);
   assert.equal(m.data.credentials.password, 'Bienvenue2026');
 
   // Blocage après 3 échecs : même le bon mot de passe est refusé, puis la réinitialisation débloque.
@@ -495,7 +501,7 @@ test('paramètres : lecture publique limitée, modification, effets sur les comp
   const debloque = await essai('Bienvenue2026');
   assert.equal(debloque.status, 400, 'débloqué : refusé seulement parce que ce membre n’est pas admin');
   assert.equal(debloque.data.detail, "Vous n'êtes pas autorisé.");
-  await api('PATCH', '/api/parametres/', { token: admin, json: { prefixe_matricule: 'filiere', mot_de_passe_initial: null } });
+  await api('PATCH', '/api/parametres/', { token: admin, json: { mot_de_passe_initial: null } });
 });
 
 test("demandes d'adhésion : envoi public, validation, refus, fermeture, compte immédiat", async () => {
@@ -518,7 +524,7 @@ test("demandes d'adhésion : envoi public, validation, refus, fermeture, compte 
   const deux = await Promise.all([1, 2].map(() => api('POST', `/api/adhesions/${d.id}/valider/`, { token: admin })));
   assert.deepEqual(deux.map((x) => x.status).sort(), [200, 400]);
   const v = deux.find((x) => x.status === 200);
-  assert.match(v.data.credentials.matricule, /^INF\d{5}$/);
+  assert.ok(rang(v.data.credentials.matricule), v.data.credentials.matricule);
   assert.equal(v.data.demande.matricule, v.data.credentials.matricule);
   assert.equal((await envoyer(corps)).status, 400, 'un compte existe déjà');
 
@@ -563,6 +569,28 @@ test('billets : code unique, pointage, mauvais événement, correction à la mai
   const efface = await marquer(null);
   assert.equal(efface.data.presence, null, JSON.stringify(efface.data));
   assert.equal(efface.data.pointe_le, null);
+
+  // Carte de membre : son QR porte le matricule ; l'événement doit être précisé
+  const matricule = ctx.member.credentials.matricule;
+  assert.equal((await pointer({ code: matricule })).status, 400);
+  const carte = await pointer({ code: matricule.toLowerCase(), evenement: mien.evenement });
+  assert.equal(carte.status, 200, JSON.stringify(carte.data));
+  assert.equal(carte.data.inscription.id, mien.id);
+  assert.equal((await pointer({ code: matricule, evenement: billet.evenement === mien.evenement ? 999999 : billet.evenement })).status, 404);
+});
+
+test('carte de membre : niveau du membre, président et année dans les paramètres publics', async () => {
+  const admin = ctx.admin.access;
+  const p = await api('PATCH', '/api/parametres/', { token: admin, json: { nom_president: 'I. Ouattara', annee_universitaire: '2026-2027' } });
+  assert.equal(p.status, 200, JSON.stringify(p.data));
+  const pub = (await api('GET', '/api/parametres/publics/')).data;
+  assert.equal(pub.nom_president, 'I. Ouattara');
+  assert.equal(pub.annee_universitaire, '2026-2027');
+  const m = await api('PATCH', `/auth/admin/users/${ctx.member.user.id}/`, { token: admin, json: { niveau: 'Licence 3' } });
+  assert.equal(m.status, 200, JSON.stringify(m.data));
+  assert.equal(m.data.niveau, 'Licence 3');
+  const moi = await api('GET', '/user/', { token: ctx.student.access });
+  assert.equal(moi.data.niveau, 'Licence 3');
 });
 
 test('mise en ligne programmée : invisible du public avant l’heure, visible après', async () => {
@@ -597,6 +625,107 @@ test('mise en ligne programmée : invisible du public avant l’heure, visible a
   const vide = await api('PATCH', `/api/actualites/${a.data.id}/`, { token: admin, form: tard });
   assert.equal(vide.data.programme_le, null, JSON.stringify(vide.data));
   ctx.programmee = a.data.id;
+});
+
+test('maquette : entrée libre, rappels datés, signalements, téléchargements, albums, rôles', async () => {
+  const admin = ctx.admin.access;
+  const formulaire = (champs) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(champs)) fd.append(k, v);
+    return fd;
+  };
+
+  // Événement en entrée libre, puis inscriptions qui ouvrent plus tard (« Bientôt »)
+  const e = await api('POST', '/api/evenements/', {
+    token: admin,
+    form: formulaire({ titre: 'Conférence libre', description: 'd', date: '2099-03-01', type: 'conference', mode_inscription: 'libre', intervenant: 'Adama Sanogo' }),
+  });
+  assert.equal(e.status, 201, JSON.stringify(e.data));
+  assert.equal(e.data.mode_inscription, 'libre');
+  assert.equal(e.data.intervenant, 'Adama Sanogo');
+  const libre = await api('POST', '/api/inscriptions-evenement/', { json: { evenement: e.data.id, nom_complet: 'Visiteur', email: 'v@v.ci' } });
+  assert.equal(libre.status, 400);
+  assert.match(libre.data.detail, /Entrée libre/);
+  const plusTard = new Date(Date.now() + 86_400_000).toISOString();
+  const b = await api('PATCH', `/api/evenements/${e.data.id}/`, {
+    token: admin,
+    form: formulaire({ mode_inscription: 'inscription', ouverture_inscriptions: plusTard }),
+  });
+  assert.equal(b.data.ouverture_inscriptions, plusTard, JSON.stringify(b.data));
+  const bientot = await api('POST', '/api/inscriptions-evenement/', { json: { evenement: e.data.id, nom_complet: 'Visiteur', email: 'v@v.ci' } });
+  assert.equal(bientot.status, 400);
+  assert.match(bientot.data.detail, /ouvrent le/);
+  assert.equal((await api('DELETE', `/api/evenements/${e.data.id}/`, { token: admin })).status, 204);
+
+  // Actualité : nouvel envoi de la notification, durée « 1 mois »
+  const fa = formulaire({ titre: 'Collecte', contenu: 'c', date: '2026-12-20', type: 'Solidarité', duree: '1 mois' });
+  fa.append('media', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'a.png');
+  const a = await api('POST', '/api/actualites/', { token: admin, form: fa });
+  assert.equal(a.status, 201, JSON.stringify(a.data));
+  assert.equal(a.data.duree, '1 mois');
+  const n = await api('POST', `/api/actualites/${a.data.id}/notifier/`, { token: admin });
+  assert.equal(n.status, 200, JSON.stringify(n.data));
+  assert.ok(n.data.notifiee_le);
+  assert.equal((await api('POST', `/api/actualites/${a.data.id}/notifier/`, { token: ctx.student.access })).status, 403);
+  assert.equal((await api('DELETE', `/api/actualites/${a.data.id}/`, { token: admin })).status, 204);
+
+  // Rappels datés : un par jour
+  const r1 = await api('POST', '/api/rappel-islamique/', {
+    token: admin,
+    json: { titre: 'La patience', contenu_arabe: 'وَاصْبِرْ', type: 'Verset Coranique', source: 'Coran 2:153', date_prevue: '2099-01-02', heure_notification: '6:30' },
+  });
+  assert.equal(r1.status, 201, JSON.stringify(r1.data));
+  assert.equal(r1.data.date_prevue, '2099-01-02');
+  assert.equal(r1.data.heure_notification, '06:30');
+  const r2 = await api('POST', '/api/rappel-islamique/', {
+    token: admin,
+    json: { contenu_arabe: 'x', type: 'Doua', date_prevue: '2099-01-02' },
+  });
+  assert.equal(r2.status, 400);
+  assert.ok(r2.data.date_prevue, JSON.stringify(r2.data));
+  assert.equal((await api('DELETE', `/api/rappel-islamique/${r1.data.id}/`, { token: admin })).status, 204);
+
+  // Signalement d'un espace de prière depuis le site
+  const s = await api('POST', '/api/signalements-espaces/', { json: { nom: 'Salle C', lieu: 'Bâtiment C', contact: '0700000000' } });
+  assert.equal(s.status, 201, JSON.stringify(s.data));
+  assert.equal((await api('GET', '/api/signalements-espaces/')).status, 401);
+  const liste = await api('GET', '/api/signalements-espaces/', { token: admin });
+  assert.equal(liste.data[0].statut, 'nouveau');
+  const traite = await api('PATCH', `/api/signalements-espaces/${s.data.id}/`, { token: admin, json: { statut: 'traite' } });
+  assert.equal(traite.data.statut, 'traite');
+
+  // Téléchargements d'une ressource publiée (pas d'un brouillon)
+  const fr = formulaire({ titre: 'Fiqh 1', type: 'pdf', categorie: 'fiqh' });
+  fr.append('fichiers', new Blob(['%PDF'], { type: 'application/pdf' }), 'fiqh.pdf');
+  const res = await api('POST', '/api/ressourceislamique/', { token: admin, form: fr });
+  assert.equal(res.status, 201, JSON.stringify(res.data));
+  assert.equal(res.data.telechargements, 0);
+  assert.equal((await api('POST', `/api/ressourceislamique/${res.data.id}/telechargement/`)).data.telechargements, 1);
+  assert.equal((await api('POST', `/api/ressourceislamique/${res.data.id}/telechargement/`)).data.telechargements, 2);
+  const brouillon = (await api('GET', '/api/ressourceislamique/', { token: admin })).data.find((x) => x.statut === 'brouillon');
+  assert.equal((await api('POST', `/api/ressourceislamique/${brouillon.id}/telechargement/`)).status, 404);
+
+  // Galerie : album, catégorie, date et durée
+  const fg = formulaire({ titre: 'Remise', type: 'photo', album: 'Remise des diplômes 2026', categorie: 'Remises de diplômes', date_prise: '2026-12-02', a_la_une: 'true' });
+  fg.append('image', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'g.png');
+  const g = await api('POST', '/api/galerie/', { token: admin, form: fg });
+  assert.equal(g.status, 201, JSON.stringify(g.data));
+  assert.equal(g.data.album, 'Remise des diplômes 2026');
+  assert.equal(g.data.date_prise, '2026-12-02');
+  assert.equal(g.data.a_la_une, true);
+
+  // Rôle avec description
+  const role = await api('POST', '/api/roles/', { token: admin, json: { type: 'tresorier', description: 'Gère la trésorerie' } });
+  assert.equal(role.status, 201, JSON.stringify(role.data));
+  assert.equal(role.data.description, 'Gère la trésorerie');
+
+  // Méthode de calcul des horaires
+  const h = await api('POST', '/api/prayer-times/', {
+    token: admin,
+    json: { effective_date: '2099-01-01', fajr: '05:03', dhuhr: '12:14', asr: '15:34', maghrib: '18:07', isha: '19:17', methode_calcul: 'egypte', is_active: false },
+  });
+  assert.equal(h.status, 201, JSON.stringify(h.data));
+  assert.equal(h.data.methode_calcul, 'egypte');
 });
 
 test("journal d'activité : actions du bureau, sans lectures ni mots de passe", async () => {

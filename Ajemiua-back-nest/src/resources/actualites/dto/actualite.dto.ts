@@ -28,10 +28,10 @@ export class CreerActualiteDto {
   type: string;
 
   @ApiPropertyOptional({
-    enum: ['jamais', '24h', '7 jours', '14 jours'],
+    enum: ['jamais', '24h', '7 jours', '14 jours', '1 mois'],
     description: 'Durée avant archivage automatique',
   })
-  @Texte({ max: 20 })
+  @Choix(['jamais', '24h', '7 jours', '14 jours', '1 mois'])
   duree?: string;
 
   @ApiPropertyOptional({

@@ -54,12 +54,12 @@ export class ParametresService {
       adresse: p.adresse,
       facebook: p.facebook,
       whatsapp: p.whatsapp,
+      nom_president: p.nomPresident,
       adhesions_ouvertes: p.adhesionsOuvertes,
       validation_demandes: p.validationDemandes,
       changement_mot_de_passe: p.changementMotDePasse,
       mot_de_passe_initial:
         p.motDePasseInitial || this.config.comptes.motDePasseParDefaut,
-      prefixe_matricule: p.prefixeMatricule,
       notif_evenement: p.notifEvenement,
       notif_actualite: p.notifActualite,
       rappel_avant_evenement: p.rappelAvantEvenement,
@@ -76,7 +76,7 @@ export class ParametresService {
     };
   }
 
-  /** Ce que le site public peut lire : coordonnées et ouverture des adhésions. */
+  /** Ce que le site public peut lire : coordonnées, ouverture des adhésions, mentions de la carte de membre. */
   async publics() {
     const p = await this.lire();
     return {
@@ -88,6 +88,8 @@ export class ParametresService {
       facebook: p.facebook,
       whatsapp: p.whatsapp,
       adhesions_ouvertes: p.adhesionsOuvertes,
+      nom_president: p.nomPresident,
+      annee_universitaire: p.anneeUniversitaire,
     };
   }
 
@@ -125,11 +127,11 @@ export class ParametresService {
         adresse: dto.adresse,
         facebook: dto.facebook,
         whatsapp: dto.whatsapp,
+        nomPresident: dto.nom_president === '' ? null : dto.nom_president,
         adhesionsOuvertes: dto.adhesions_ouvertes,
         validationDemandes: dto.validation_demandes,
         changementMotDePasse: dto.changement_mot_de_passe,
         motDePasseInitial: dto.mot_de_passe_initial,
-        prefixeMatricule: dto.prefixe_matricule,
         notifEvenement: dto.notif_evenement,
         notifActualite: dto.notif_actualite,
         rappelAvantEvenement: dto.rappel_avant_evenement,

@@ -13,7 +13,7 @@ import { PiecesJointesService } from 'src/resources/commun/pieces-jointes.servic
 import { PermissionCodes } from 'src/shared/constants/permission-codes';
 import { introuvable } from 'src/shared/errors';
 import { num, numOuNull } from 'src/shared/utils/id';
-import { iso } from 'src/shared/utils/temps';
+import { iso, jour, versJour } from 'src/shared/utils/temps';
 import { CreerMediaDto, ModifierMediaDto } from './dto/media.dto';
 
 @Injectable()
@@ -34,6 +34,11 @@ export class GalerieService {
       image: s.url(g.image, 'image'),
       video: s.url(g.video, 'video'),
       is_active: g.isActive,
+      categorie: g.categorie,
+      album: g.album,
+      date_prise: jour(g.datePrise),
+      duree: g.duree,
+      a_la_une: g.aLaUne,
       created_at: iso(g.createdAt),
       user: numOuNull(g.utilisateurId),
     };
@@ -145,6 +150,16 @@ export class GalerieService {
       description: dto.description,
       type: dto.type,
       isActive: dto.is_active,
+      categorie: dto.categorie === '' ? null : dto.categorie,
+      album: dto.album === '' ? null : dto.album?.trim(),
+      datePrise:
+        dto.date_prise === undefined
+          ? undefined
+          : dto.date_prise
+            ? versJour(dto.date_prise)
+            : null,
+      duree: dto.duree,
+      aLaUne: dto.a_la_une,
       image: nouvelleImage,
       video: nouvelleVideo,
     };

@@ -7,6 +7,13 @@ export class CreerRoleDto {
   type: string;
 
   @ApiPropertyOptional({
+    maxLength: 255,
+    example: 'Gère la trésorerie et les cotisations',
+  })
+  @Texte({ max: 255, nullable: true, vide: true })
+  description?: string | null;
+
+  @ApiPropertyOptional({
     description: 'Créateur (par défaut : utilisateur connecté)',
   })
   @Reference({ nullable: true })

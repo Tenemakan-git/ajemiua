@@ -21,6 +21,8 @@ model Utilisateur {
   nom               String    @db.VarChar(15)
   prenom            String    @db.VarChar(15)
   filiere           String?   @db.VarChar(50)
+  /// Licence 1, Master 2… (affiché sur la carte de membre)
+  niveau            String?   @db.VarChar(20)
   genre             String?   @db.VarChar(15)
   email             String?   @unique @db.VarChar(254)
   /// Photo de profil (image sur Cloudinary, ou chemin dans UPLOAD_DIR).
@@ -117,6 +119,8 @@ model JetonRafraichissement {
 model Role {
   id           Int               @id @default(autoincrement())
   type         String            @unique @db.VarChar(20)
+  /// Ce que fait ce rôle, en une phrase (affiché dans « Rôles et permissions »).
+  description  String?           @db.VarChar(255)
   auteurId     Int?              @map("auteur_id")
   auteur       Utilisateur?      @relation("RoleAuteur", fields: [auteurId], references: [id], onDelete: SetNull)
   utilisateurs UtilisateurRole[]
@@ -172,6 +176,8 @@ model Actualite {
   programmeLe     DateTime?      @map("programme_le")
   /// La notification de publication a été envoyée (ou volontairement omise).
   annonceFaite    Boolean        @default(false) @map("annonce_faite")
+  /// Dernier envoi de la notification aux membres.
+  notifieeLe      DateTime?      @map("notifiee_le")
   archived        Boolean        @default(false)
   typeResource    String?        @map("type_resource") @db.VarChar(10)
   lienResource    String?        @map("lien_resource") @db.VarChar(200)
@@ -233,6 +239,12 @@ model Evenement {
   /// Nombre de places (null = sans limite).
   places               Int?
   inscriptionsOuvertes Boolean                @default(true) @map("inscriptions_ouvertes")
+  /// inscription (billet) | libre (entrée libre, sans inscription)
+  modeInscription      String                 @default("inscription") @map("mode_inscription") @db.VarChar(20)
+  /// Ouverture des inscriptions : avant, l'événement affiche « Bientôt ».
+  ouvertureInscriptions DateTime?             @map("ouverture_inscriptions")
+  /// Intervenant(s), affiché sur la page et pris en compte par la recherche.
+  intervenant          String?                @db.VarChar(100)
   publishedAt          DateTime?              @map("published_at")
   /// Mise en ligne programmée : invisible du public avant cette date.
   programmeLe          DateTime?              @map("programme_le")
@@ -304,6 +316,16 @@ model GalerieMedia {
   image         String?      @db.VarChar(255)
   video         String?      @db.VarChar(255)
   isActive      Boolean      @default(true) @map("is_active")
+  /// Catégorie (Remises de diplômes, Conférences, Solidarité…), pour les filtres du site.
+  categorie     String?      @db.VarChar(40)
+  /// Album : nom commun des médias d'un même événement (null = hors album).
+  album         String?      @db.VarChar(120)
+  /// Date de la prise de vue (sinon la date d'envoi).
+  datePrise     DateTime?    @map("date_prise") @db.Date
+  /// Durée d'une vidéo, en secondes (lue par le navigateur à l'envoi).
+  duree         Int?
+  /// Mis en avant sur le site (« Album à la une »).
+  aLaUne        Boolean      @default(false) @map("a_la_une")
   utilisateurId Int?         @map("utilisateur_id")
   utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
 
@@ -311,11 +333,17 @@ model GalerieMedia {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@index([utilisateurId])
+  @@index([album])
   @@map("galerie_medias")
 }
 
 model RappelIslamique {
   id            Int          @id @default(autoincrement())
+  titre         String?      @db.VarChar(80)
+  /// Jour où le rappel est affiché et envoyé (null = à tour de rôle les jours sans rappel daté).
+  datePrevue    DateTime?    @map("date_prevue") @db.Date
+  /// Heure de la notification ce jour-là (null = heure des paramètres).
+  heureNotification String?  @map("heure_notification") @db.VarChar(5)
   contenuArabe  String?      @map("contenu_arabe")
   traduction    String?
   type          String       @db.VarChar(30)
@@ -328,6 +356,7 @@ model RappelIslamique {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@index([utilisateurId])
+  @@index([datePrevue])
   @@map("rappels_islamiques")
 }
 
@@ -345,6 +374,8 @@ model RessourceIslamique {
   dureeSecondes   Int?                        @map("duree_secondes")
   statut          String                      @default("publie") @db.VarChar(20)
   isFeatured      Boolean                     @default(false) @map("is_featured")
+  /// Nombre d'ouvertures ou de téléchargements depuis le site (« Plus téléchargés »).
+  telechargements Int                         @default(0)
   utilisateurId   Int?                        @map("utilisateur_id")
   utilisateur     Utilisateur?                @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
   fichiers        RessourceIslamiqueFichier[]
@@ -392,6 +423,8 @@ model HorairesPriere {
   jumua         String?  @db.VarChar(5)
   /// Prières pour lesquelles l'adhan est joué sur le site (les autres restent silencieuses).
   adhanPrieres  String[] @default(["fajr", "dhuhr", "asr", "maghrib", "isha"]) @map("adhan_prieres")
+  /// Méthode utilisée pour calculer les heures proposées au bureau : mwl | egypte | umm_al_qura.
+  methodeCalcul String   @default("mwl") @map("methode_calcul") @db.VarChar(20)
   isActive      Boolean  @default(true) @map("is_active")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -424,6 +457,25 @@ model EspacePriere {
   @@map("espaces_priere")
 }
 
+/// Lieu de prière signalé depuis le site (« Signaler un espace »), à vérifier par le bureau.
+model SignalementEspace {
+  id      Int     @id @default(autoincrement())
+  nom     String  @db.VarChar(150)
+  campus  String? @db.VarChar(150)
+  lieu    String  @db.VarChar(255)
+  details String?
+  /// Téléphone ou e-mail laissé par la personne (facultatif).
+  contact String? @db.VarChar(120)
+  /// nouveau | traite
+  statut  String  @default("nouveau") @db.VarChar(20)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([statut])
+  @@map("signalements_espaces")
+}
+
 /// Réglages de l'association (une seule ligne, id = 1).
 model Parametres {
   id                   Int       @id @default(1)
@@ -435,14 +487,14 @@ model Parametres {
   adresse              String?   @db.VarChar(255)
   facebook             String?   @db.VarChar(255)
   whatsapp             String?   @db.VarChar(255)
+  /// Signature des cartes de membre (« Le Président »)
+  nomPresident         String?   @map("nom_president") @db.VarChar(60)
   // Adhésions
   adhesionsOuvertes    Boolean   @default(true) @map("adhesions_ouvertes")
   validationDemandes   Boolean   @default(true) @map("validation_demandes")
   changementMotDePasse Boolean   @default(true) @map("changement_mot_de_passe")
   /// Mot de passe donné aux nouveaux comptes et après réinitialisation (null = celui de la configuration).
   motDePasseInitial    String?   @map("mot_de_passe_initial") @db.VarChar(64)
-  /// filiere (INF00126) | aje (AJE00126)
-  prefixeMatricule     String    @default("filiere") @map("prefixe_matricule") @db.VarChar(10)
   // Notifications
   notifEvenement       Boolean   @default(true) @map("notif_evenement")
   notifActualite       Boolean   @default(true) @map("notif_actualite")

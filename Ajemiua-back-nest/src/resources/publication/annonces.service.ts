@@ -22,6 +22,15 @@ export class AnnoncesService {
       data: { annonceFaite: true },
     });
     if (!count || !(await this.parametres.lire()).notifActualite) return;
+    await this.envoyerActualite(a);
+  }
+
+  /** Nouvel envoi demandé par le bureau : part même si l'actualité a déjà été annoncée. */
+  async envoyerActualite(a: Pick<Actualite, 'id' | 'titre'>) {
+    await this.prisma.actualite.update({
+      where: { id: a.id },
+      data: { annonceFaite: true, notifieeLe: new Date() },
+    });
     this.push.notifierEnArrierePlan(
       'Nouvelle actualité',
       a.titre || 'Une nouvelle actualité est disponible.',

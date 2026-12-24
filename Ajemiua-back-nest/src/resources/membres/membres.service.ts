@@ -37,6 +37,9 @@ import {
   messageDe,
 } from './import-membres';
 
+/** Début de tous les matricules générés (AJEMIUA, Institut Universitaire d'Abidjan) */
+export const PREFIXE_MATRICULE = 'AJM-IUA';
+
 export interface MembreCree {
   user: UtilisateurApi;
   credentials: { matricule: string; password: string };
@@ -78,15 +81,6 @@ export class MembresService {
 
   // ------------------------------------------------------------ matricules
 
-  private initialesFiliere(filiere: string): string {
-    const propre = (filiere || '')
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .toUpperCase()
-      .replace(/[^A-Z]/g, '');
-    return propre ? propre.slice(0, 3).padEnd(3, 'X') : 'ETU';
-  }
-
   private async matriculePris(matricule: string): Promise<boolean> {
     const [u, utilise] = await Promise.all([
       this.prisma.utilisateur.findUnique({
@@ -102,16 +96,16 @@ export class MembresService {
   }
 
   /**
-   * Matricule = 3 lettres de la filière (ou « AJE », selon les paramètres) + rang sur 3 chiffres + année sur 2 chiffres (ex. INF00126).
-   * Le rang suivant part du plus grand rang déjà attribué (comptes actuels et historique des matricules).
+   * Matricule = AJM-IUA + année sur 2 chiffres + rang sur 4 chiffres (ex. AJM-IUA-26-0315).
+   * Il ne dit rien de la filière : elle est déjà sur la carte, et le matricule de l'école y renvoie.
+   * Le rang repart à 0001 chaque année, à partir du plus grand rang déjà attribué
+   * (comptes actuels et historique des matricules : un matricule supprimé n'est jamais réattribué).
    */
-  async genererMatricule(filiere: string): Promise<string> {
-    const { prefixeMatricule } = await this.parametres.lire();
-    const prefixe =
-      prefixeMatricule === 'aje' ? 'AJE' : this.initialesFiliere(filiere);
+  async genererMatricule(): Promise<string> {
     const annee = String(new Date().getFullYear()).slice(-2);
-    const motif = new RegExp(`^${prefixe}(\\d{3})${annee}$`);
-    const filtre = { startsWith: prefixe, endsWith: annee };
+    const debut = `${PREFIXE_MATRICULE}-${annee}-`;
+    const motif = new RegExp(`^${debut}(\\d{4})$`);
+    const filtre = { startsWith: debut };
     const [comptes, historique] = await Promise.all([
       this.prisma.utilisateur.findMany({
         where: { matricule: filtre },
@@ -122,17 +116,17 @@ export class MembresService {
         select: { matricule: true },
       }),
     ]);
-    let max = -1;
+    let max = 0;
     for (const { matricule } of [...comptes, ...historique]) {
       const m = matricule ? motif.exec(matricule) : null;
       if (m) max = Math.max(max, Number(m[1]));
     }
-    for (let rang = max + 1; rang <= 999; rang++) {
-      const candidat = `${prefixe}${String(rang).padStart(3, '0')}${annee}`;
+    for (let rang = max + 1; rang <= 9999; rang++) {
+      const candidat = `${debut}${String(rang).padStart(4, '0')}`;
       if (!(await this.matriculePris(candidat))) return candidat;
     }
     throw requeteInvalide(
-      "Le rang d'inscription a atteint la limite (999) pour cette filière et cette année.",
+      'Le nombre de matricules a atteint la limite (9999) pour cette année.',
     );
   }
 
@@ -172,7 +166,7 @@ export class MembresService {
       if (await this.matriculePris(matricule))
         throw requeteInvalide('Ce matricule existe déjà.');
     } else {
-      matricule = await this.genererMatricule(dto.filiere);
+      matricule = await this.genererMatricule();
     }
     const motDePasse =
       dto.default_password || (await this.parametres.motDePasseInitial());
@@ -185,6 +179,7 @@ export class MembresService {
           prenom: dto.prenom,
           telephone: dto.telephone,
           filiere: dto.filiere,
+          niveau: dto.niveau || null,
           genre: dto.genre,
           email: email ?? null,
           password: await hacherMotDePasse(motDePasse),
@@ -279,6 +274,7 @@ export class MembresService {
         nom: dto.nom,
         prenom: dto.prenom,
         filiere: dto.filiere,
+        niveau: dto.niveau === '' ? null : dto.niveau,
         genre: dto.genre,
         telephone: dto.telephone,
         email,

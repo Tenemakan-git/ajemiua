@@ -47,6 +47,10 @@ export class ModifierProfilDto {
   @Texte({ max: 50, nullable: true, vide: true })
   filiere?: string | null;
 
+  @ApiPropertyOptional({ example: 'Licence 3' })
+  @Texte({ max: 20, nullable: true, vide: true })
+  niveau?: string | null;
+
   @ApiPropertyOptional({ enum: ['M', 'F'] })
   @Choix(['M', 'F'], { nullable: true })
   genre?: string | null;

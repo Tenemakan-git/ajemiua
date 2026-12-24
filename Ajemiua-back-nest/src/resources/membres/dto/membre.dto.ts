@@ -8,7 +8,7 @@ const GENRES = ['M', 'F'];
 export class CreerMembreDto {
   @ApiPropertyOptional({
     description:
-      'Laisser vide : généré (3 lettres de la filière + rang + année, ex. INF00126)',
+      'Laisser vide : généré (AJM-IUA + année + rang, ex. AJM-IUA-26-0315)',
   })
   @Texte({ max: 15, nullable: true, vide: true })
   matricule?: string | null;
@@ -28,6 +28,10 @@ export class CreerMembreDto {
   @ApiProperty()
   @Texte({ requis: true, max: 50 })
   filiere: string;
+
+  @ApiPropertyOptional({ example: 'Licence 3' })
+  @Texte({ max: 20, nullable: true, vide: true })
+  niveau?: string | null;
 
   @ApiProperty({ enum: GENRES })
   @Choix(GENRES, { requis: true })
@@ -61,6 +65,10 @@ export class ModifierMembreDto {
   @ApiPropertyOptional()
   @Texte({ max: 50, nullable: true, vide: true })
   filiere?: string | null;
+
+  @ApiPropertyOptional({ example: 'Licence 3' })
+  @Texte({ max: 20, nullable: true, vide: true })
+  niveau?: string | null;
 
   @ApiPropertyOptional({ enum: GENRES })
   @Choix(GENRES, { nullable: true })
