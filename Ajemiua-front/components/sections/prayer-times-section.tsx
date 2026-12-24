@@ -1,9 +1,9 @@
 "use client"
 
+import { api } from "@/lib/api"
 import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Clock, MapPin } from "lucide-react"
-import { DataService } from "@/lib/api/data"
 
 interface PrayerTimes {
   fajr: string
@@ -40,7 +40,7 @@ export function PrayerTimesSection() {
     const load = async () => {
       try {
         setIsLoading(true)
-        const data = await DataService.getPrayerTimesCurrent()
+        const data = await api.horaires.actuels()
         if (data && typeof data === "object") {
           const nextTimes: PrayerTimes = {
             fajr: data.fajr || "--:--",

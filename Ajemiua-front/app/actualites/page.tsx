@@ -1,11 +1,13 @@
 "use client"
 
+import { api, urlMedia } from "@/lib/api"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
-import { DataService } from "@/lib/api/data"
 import type { Actualite } from "@/types"
 import { useEffect, useMemo, useState } from "react"
+import Image from "next/image"
 import { Loader2 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { NewsCard } from "@/components/news/news-card"
 import { useToast } from "@/hooks/use-toast"
@@ -23,7 +25,7 @@ export default function ActualitesPage() {
     const fetchActualites = async () => {
       try {
         setIsLoading(true)
-        const data = await DataService.getActualites()
+        const data = await api.actualites.listerPublic()
         const activeOnly = data.filter((a: any) => !a.archived)
         const sorted = activeOnly.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
         setActualites(sorted)
@@ -43,7 +45,7 @@ export default function ActualitesPage() {
       id: act.id.toString(),
       title: act.titre,
       excerpt: act.contenu.length > 160 ? act.contenu.substring(0, 160) + "..." : act.contenu,
-      image: DataService.getMediaUrl(act.media),
+      image: urlMedia(act.media),
       date: new Date(act.date),
       porter: act.type,
     }))
@@ -65,7 +67,7 @@ export default function ActualitesPage() {
 
     try {
       if (nav && "share" in nav) {
-        const mediaUrl = act.media ? DataService.getMediaUrl(act.media) : null
+        const mediaUrl = act.media ? urlMedia(act.media) : null
 
         if (mediaUrl && "canShare" in nav) {
           try {
@@ -220,7 +222,7 @@ export default function ActualitesPage() {
                     {selectedActualite.media && (
                       <div className="relative w-full aspect-[4/3] bg-gray-50 rounded overflow-hidden">
                         <Image
-                          src={DataService.getMediaUrl(selectedActualite.media)}
+                          src={urlMedia(selectedActualite.media)}
                           alt={selectedActualite.titre}
                           fill
                           className="object-contain"
@@ -253,7 +255,7 @@ export default function ActualitesPage() {
                             {(selectedActualite as any).pdfs.map((p: any, idx: number) => (
                               <a
                                 key={p.id ?? idx}
-                                href={DataService.getMediaUrl(p.fichier_url || p.fichier)}
+                                href={urlMedia(p.fichier_url || p.fichier)}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center justify-center rounded-md text-sm font-medium bg-ajemiua-primary text-ajemiua-primary-foreground hover:bg-ajemiua-accent h-9 px-4 py-2"
@@ -264,7 +266,7 @@ export default function ActualitesPage() {
                           </div>
                         ) : (selectedActualite as any).fichier_resource_url || selectedActualite.fichier_resource ? (
                           <a
-                            href={DataService.getMediaUrl((selectedActualite as any).fichier_resource_url || selectedActualite.fichier_resource)}
+                            href={urlMedia((selectedActualite as any).fichier_resource_url || selectedActualite.fichier_resource)}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center justify-center rounded-md text-sm font-medium bg-ajemiua-primary text-ajemiua-primary-foreground hover:bg-ajemiua-accent h-9 px-4 py-2"

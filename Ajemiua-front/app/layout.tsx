@@ -1,7 +1,6 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
-import { GeistSans } from "geist/font/sans"
-import { GeistMono } from "geist/font/mono"
+import { Amiri, Newsreader, Plus_Jakarta_Sans } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
 import { Suspense } from "react"
 import { AuthProvider } from "@/contexts/AuthContext"
@@ -13,8 +12,19 @@ import { AdhanAudioTrigger } from "@/lib/prayer/adhan-audio-trigger"
 import Script from "next/script"
 import "./globals.css"
 
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" })
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["opsz"],
+  variable: "--font-newsreader",
+  adjustFontFallback: false, // Next n'a pas les métriques de cette police
+  display: "swap",
+})
+const amiri = Amiri({ subsets: ["arabic"], weight: ["400", "700"], variable: "--font-amiri", display: "swap" })
+
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  themeColor: "#0B4A31",
 }
 
 const enableVercelAnalytics = process.env.VERCEL === "1"
@@ -71,7 +81,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr">
-      <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable}`}>
+      <body className={`font-sans ${jakarta.variable} ${newsreader.variable} ${amiri.variable}`}>
         <Script src="/firebase-config.js" strategy="beforeInteractive" />
         <AuthProvider>
           <Suspense fallback={null}>{children}</Suspense>

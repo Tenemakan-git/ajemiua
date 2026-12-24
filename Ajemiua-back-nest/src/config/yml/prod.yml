@@ -1,0 +1,6 @@
+app:
+  env: "prod"
+
+# Origines autorisées en production, séparées par des virgules (ex. "https://ajemiua-front.vercel.app")
+cors:
+  origins: "${CORS_ORIGINS}"

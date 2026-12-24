@@ -1,0 +1,10 @@
+node_modules
+dist
+src/generated
+uploads
+*.sqlite
+.env
+.env.*
+!.env.example
+test
+.git

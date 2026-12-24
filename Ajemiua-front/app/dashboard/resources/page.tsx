@@ -1,794 +1,432 @@
 "use client"
 
-import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
-import { useState, useEffect, useCallback, useMemo } from "react"
-import { Plus, Edit2, Trash2, Loader2, Search, Eye, ExternalLink } from "lucide-react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
-import { useForm } from "react-hook-form"
-import { DataService } from "@/lib/api/data"
-import { useToast } from "@/hooks/use-toast"
-import { useAuth } from "@/contexts/AuthContext"
+import { api, urlMedia } from "@/lib/api"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { Archive, ArchiveRestore, BookOpen, Eye, Pencil, SearchX, Trash2 } from "lucide-react"
+import { ConfirmationSuppression, useActionContenu, useSuppression } from "@/components/back-office/contenus/actions"
+import { ChoixPdf, type FichierExistant } from "@/components/back-office/contenus/fichiers"
+import { CarteEditeur, EtatListe, PageContenus, VideCompact } from "@/components/back-office/contenus/mise-en-page"
+import { EtiquetteStatut } from "@/components/back-office/contenus/statut"
+import {
+  Bouton,
+  BoutonIcone,
+  Carte,
+  Champ,
+  CLASSE_SAISIE,
+  CLASSE_ZONE_TEXTE,
+  Etiquette,
+  Interrupteur,
+  LienBouton,
+  Recherche,
+  Tableau,
+  type Colonne,
+} from "@/components/back-office/ui"
+import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
+import { CATEGORIES, nomCategorie, type Categorie } from "@/lib/ressources"
+import { cn } from "@/lib/utils"
 import type { RessourceIslamique } from "@/types"
-import { Badge } from "@/components/ui/badge"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 
-interface RessourceFormData {
-  titre: string
-  description?: string
-  contenu?: string
-  type: "article" | "pdf" | "video" | "audio"
-  categorie: "tajwid" | "fiqh" | "aqida" | "hadith" | "coran" | "general"
-  statut: "brouillon" | "publie" | "archive"
-  url?: string
-  is_featured: boolean
-  fichiers?: FileList
+type Statut = NonNullable<RessourceIslamique["statut"]>
+
+const COULEUR_DOS: Record<Categorie, string> = {
+  coran: "#B8893B",
+  tajwid: "#0B4A31",
+  hadith: "#075A85",
+  fiqh: "#1A8CC8",
+  aqida: "#08301F",
+  general: "#7A5418",
 }
 
-export default function ResourcesPage() {
-  const { user } = useAuth()
-  const isAdmin = user?.is_admin ?? false
-  const permissions = usePermissions()
-  const canRead = isAdmin || (!permissions.isLoading && permissions.can("resources:read"))
-  const canCreate = isAdmin || (!permissions.isLoading && permissions.can("resources:create"))
-  const canUpdate = isAdmin || (!permissions.isLoading && permissions.can("resources:update"))
-  const canDelete = isAdmin || (!permissions.isLoading && permissions.can("resources:delete"))
+const AUTRES_TYPES: Record<string, string> = { audio: "Audio", video: "Vidéo", article: "Article" }
 
-  const [resources, setResources] = useState<RessourceIslamique[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isDialogOpen, setIsDialogOpen] = useState(false)
-  const [editingResource, setEditingResource] = useState<RessourceIslamique | null>(null)
-  const [previewResource, setPreviewResource] = useState<RessourceIslamique | null>(null)
-  const [resourceDetails, setResourceDetails] = useState<Record<number, RessourceIslamique>>({})
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [updatingResourceId, setUpdatingResourceId] = useState<number | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<RessourceIslamique | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
-  const [searchTerm, setSearchTerm] = useState("")
-  const [filterType, setFilterType] = useState<"all" | RessourceIslamique["type"]>("all")
-  const [filterCategory, setFilterCategory] = useState<"all" | NonNullable<RessourceIslamique["categorie"]>>(
-    "all",
+const statutDe = (r: RessourceIslamique): Statut => r.statut ?? "publie"
+
+function descriptionFichier(r: RessourceIslamique): string {
+  if (r.type !== "pdf") return `${AUTRES_TYPES[r.type] ?? r.type} · absente de la bibliothèque`
+  const n = r.files_count ?? 0
+  if (n === 0) return r.url ? "Lien externe" : "Aucun fichier"
+  return `PDF${n > 1 ? ` · ${n} fichiers` : ""}`
+}
+
+function nomFichier(chemin: string, i: number): string {
+  const nom = decodeURIComponent(chemin.split("?")[0].split("/").pop() || "")
+  return nom || `Fichier ${i + 1}`
+}
+
+interface Formulaire {
+  titre: string
+  auteur: string
+  categorie: Categorie
+  resume: string
+  enAvant: boolean
+}
+
+const vierge = (): Formulaire => ({ titre: "", auteur: "", categorie: "general", resume: "", enAvant: false })
+const depuis = (r: RessourceIslamique): Formulaire => ({
+  titre: r.titre ?? "",
+  auteur: r.auteur_nom ?? "",
+  categorie: r.categorie ?? "general",
+  resume: r.description ?? "",
+  enAvant: Boolean(r.is_featured),
+})
+
+/* ------------------------------------------------------------------ éditeur */
+
+function EditeurRessource({
+  ressource,
+  cle,
+  onEnregistree,
+  onAnnuler,
+}: {
+  ressource: RessourceIslamique | null
+  cle: number
+  onEnregistree: (r: RessourceIslamique) => void
+  onAnnuler: () => void
+}) {
+  const { can } = usePermissions()
+  const { enCours, executer } = useActionContenu()
+  const [f, setF] = useState<Formulaire>(vierge)
+  const [pdf, setPdf] = useState<File[]>([])
+  const [erreurs, setErreurs] = useState<{ titre?: string; auteur?: string; pdf?: string }>({})
+
+  // Les fichiers ne sont pas dans la liste : on charge le détail de la ressource ouverte
+  const detail = useChargement<RessourceIslamique | null>(
+    () => (ressource ? api.ressources.detail(ressource.id) : Promise.resolve(null)),
+    null,
+    [ressource?.id],
   )
-  const [filterStatus, setFilterStatus] = useState<"all" | NonNullable<RessourceIslamique["statut"]>>(
-    "all",
-  )
-  const [sortBy, setSortBy] = useState<"updated_desc" | "updated_asc" | "title_asc" | "title_desc">(
-    "updated_desc",
-  )
-  const { toast } = useToast()
-  const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<RessourceFormData>({
-    defaultValues: {
-      type: "pdf",
-      categorie: "general",
-      statut: "publie",
-      is_featured: false,
-    },
-  })
-  
-  const selectedType = watch("type")
-  const watchedUrl = watch("url")
-  const watchedFiles = watch("fichiers")
-
-  const filteredResources = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase()
-    return resources.filter((r) => {
-      const matchesSearch =
-        !q ||
-        (r.titre || "").toLowerCase().includes(q) ||
-        (r.description || "").toLowerCase().includes(q) ||
-        (r.contenu || "").toLowerCase().includes(q)
-
-      const matchesType = filterType === "all" || r.type === filterType
-      const matchesCategory =
-        filterCategory === "all" || (r.categorie || "general") === filterCategory
-      const matchesStatus =
-        filterStatus === "all" || (r.statut || "publie") === filterStatus
-
-      return matchesSearch && matchesType && matchesCategory && matchesStatus
-    })
-  }, [resources, searchTerm, filterType, filterCategory, filterStatus])
-
-  const ensureResourceDetails = useCallback(
-    async (resource: RessourceIslamique) => {
-      if (resourceDetails[resource.id]) return resourceDetails[resource.id]
-      const hasFilesInfo = Boolean(resource.fichier) || Boolean(resource.files?.length)
-      if (hasFilesInfo) return resource
-
-      const detail = await DataService.getRessourceIslamique(resource.id)
-      setResourceDetails((prev) => ({ ...prev, [resource.id]: detail }))
-      return detail
-    },
-    [resourceDetails]
-  )
-
-  const openPrimaryResource = useCallback(
-    async (resource: RessourceIslamique) => {
-      const enriched = await ensureResourceDetails(resource)
-      const firstFile = enriched.files?.[0]?.fichier || enriched.fichier
-      if (firstFile) {
-        window.open(DataService.getMediaUrl(firstFile), "_blank")
-        return
-      }
-      if ((enriched.contenu || "").trim()) {
-        setPreviewResource(enriched)
-        return
-      }
-      if (enriched.url) {
-        window.open(enriched.url, "_blank")
-      }
-    },
-    [ensureResourceDetails]
-  )
-
-  const openExternalUrl = (resource: RessourceIslamique) => {
-    if (!resource.url) return
-    window.open(resource.url, "_blank")
-  }
-
-  const startEdit = async (resource: RessourceIslamique) => {
-    const enriched = await ensureResourceDetails(resource)
-    setEditingResource(enriched)
-    reset({
-      titre: enriched.titre,
-      description: enriched.description || "",
-      contenu: enriched.contenu || "",
-      type: enriched.type,
-      categorie: (enriched.categorie || "general") as any,
-      statut: (enriched.statut || "publie") as any,
-      url: enriched.url || "",
-      is_featured: Boolean(enriched.is_featured),
-    })
-    setIsDialogOpen(true)
-  }
-
-  const patchResource = async (id: number, data: Record<string, string>) => {
-    if (!canUpdate) return
-    try {
-      setUpdatingResourceId(id)
-      const fd = new FormData()
-      for (const [k, v] of Object.entries(data)) {
-        fd.append(k, v)
-      }
-      const updated = await DataService.updateRessourceIslamique(id, fd)
-      setResources((prev) => prev.map((r) => (r.id === id ? updated : r)))
-      toast({
-        title: "Succès",
-        description: "Mise à jour enregistrée",
-      })
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : undefined
-      toast({
-        title: "Erreur",
-        description: message || "Erreur lors de la mise à jour",
-        variant: "destructive",
-      })
-    } finally {
-      setUpdatingResourceId(null)
-    }
-  }
-
-  const sortedResources = useMemo(() => {
-    const arr = [...filteredResources]
-    const getUpdatedTime = (r: RessourceIslamique) => {
-      const raw = r.updated_at || r.created_at
-      return raw ? new Date(raw).getTime() : 0
-    }
-
-    switch (sortBy) {
-      case "updated_asc":
-        arr.sort((a, b) => getUpdatedTime(a) - getUpdatedTime(b))
-        break
-      case "updated_desc":
-        arr.sort((a, b) => getUpdatedTime(b) - getUpdatedTime(a))
-        break
-      case "title_desc":
-        arr.sort((a, b) => (b.titre || "").localeCompare(a.titre || "", "fr"))
-        break
-      case "title_asc":
-      default:
-        arr.sort((a, b) => (a.titre || "").localeCompare(b.titre || "", "fr"))
-        break
-    }
-
-    return arr
-  }, [filteredResources, sortBy])
-
-  const fetchResources = useCallback(async () => {
-    try {
-      setIsLoading(true)
-      const data = await DataService.getRessourcesIslamiques()
-      setResources(data)
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : undefined
-      toast({
-        title: "Erreur",
-        description: message || "Erreur lors du chargement des ressources",
-        variant: "destructive",
-      })
-    } finally {
-      setIsLoading(false)
-    }
-  }, [toast])
 
   useEffect(() => {
-    if (permissions.isLoading) return
-    if (!canRead) {
-      setIsLoading(false)
-      return
-    }
-    fetchResources()
-  }, [fetchResources, permissions.isLoading, canRead])
+    setF(ressource ? depuis(ressource) : vierge())
+    setPdf([])
+    setErreurs({})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ressource?.id, cle])
 
-  const onSubmit = async (data: RessourceFormData) => {
-    if (!editingResource?.id && !canCreate) return
-    if (editingResource?.id && !canUpdate) return
-    try {
-      setIsSubmitting(true)
-      const formData = new FormData()
-      formData.append("titre", data.titre)
-      formData.append("type", data.type)
-      formData.append("categorie", data.categorie)
-      formData.append("statut", data.statut)
-      formData.append("is_featured", String(Boolean(data.is_featured)))
+  const edition = !!ressource
+  const modifiable = edition ? can("resources:update") : can("resources:create")
+  const statutActuel = ressource ? statutDe(ressource) : null
+  const maj = <K extends keyof Formulaire>(k: K, v: Formulaire[K]) => setF((p) => ({ ...p, [k]: v }))
 
-      if (data.description) {
-        formData.append("description", data.description)
-      }
-      if (data.contenu) {
-        formData.append("contenu", data.contenu)
-      }
-      if (data.url) {
-        formData.append("url", data.url)
-      }
+  const existants: FichierExistant[] =
+    detail.donnees?.id === ressource?.id
+      ? (detail.donnees?.files ?? []).map((fi, i) => ({
+          nom: fi.label || nomFichier(fi.fichier, i),
+          href: urlMedia(fi.fichier_url || fi.fichier),
+        }))
+      : []
 
-      const files = data.fichiers
-      if (files && files.length) {
-        for (const f of Array.from(files)) {
-          formData.append("fichiers", f)
-        }
-      }
+  const enregistrer = async (statut: Statut) => {
+    if (!modifiable) return
+    const e: typeof erreurs = {}
+    if (!f.titre.trim()) e.titre = "Le titre est requis."
+    else if (f.titre.trim().length > 150) e.titre = "150 caractères maximum."
+    if (f.auteur.trim().length > 120) e.auteur = "120 caractères maximum."
+    if (!edition && pdf.length === 0) e.pdf = "Ajoute le fichier PDF."
+    setErreurs(e)
+    if (Object.keys(e).length) return
 
-      if (editingResource?.id) {
-        await DataService.updateRessourceIslamique(editingResource.id, formData)
-        toast({
-          title: "Succès",
-          description: "Ressource modifiée avec succès",
-        })
-      } else {
-        await DataService.createRessourceIslamique(formData)
-        toast({
-          title: "Succès",
-          description: "Ressource créée avec succès",
-        })
-      }
-      setIsDialogOpen(false)
-      setEditingResource(null)
-      reset()
-      fetchResources()
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : undefined
-      toast({
-        title: "Erreur",
-        description: message || "Erreur lors de l'enregistrement de la ressource",
-        variant: "destructive",
-      })
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
+    const fd = new FormData()
+    fd.append("titre", f.titre.trim())
+    fd.append("auteur_nom", f.auteur.trim())
+    fd.append("categorie", f.categorie)
+    fd.append("description", f.resume.trim())
+    fd.append("statut", statut)
+    fd.append("is_featured", String(f.enAvant))
+    // L'API remplace tous les fichiers existants dès qu'on en envoie un nouveau
+    if (!edition || pdf.length) fd.append("type", "pdf")
+    pdf.forEach((p) => fd.append("fichiers", p))
 
-  const openCreateDialog = () => {
-    if (!canCreate) return
-    setEditingResource(null)
-    reset({
-      titre: "",
-      description: "",
-      contenu: "",
-      type: "pdf",
-      categorie: "general",
-      statut: "publie",
-      url: "",
-      is_featured: false,
-      fichiers: undefined,
-    })
-    setIsDialogOpen(true)
-  }
-
-  const openEditDialog = async (resource: RessourceIslamique) => {
-    if (!canUpdate) return
-    await startEdit(resource)
-  }
-
-  const handleDelete = async (resource: RessourceIslamique) => {
-    if (!resource?.id) return
-    if (!canDelete) return
-    setDeleteTarget(resource)
-  }
-
-  const confirmDelete = async () => {
-    if (!deleteTarget?.id) return
-    try {
-      setIsDeleting(true)
-      await DataService.deleteRessourceIslamique(deleteTarget.id)
-      toast({
-        title: "Succès",
-        description: "Ressource supprimée",
-      })
-      setDeleteTarget(null)
-      fetchResources()
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : undefined
-      toast({
-        title: "Erreur",
-        description: message || "Erreur lors de la suppression",
-        variant: "destructive",
-      })
-    } finally {
-      setIsDeleting(false)
-    }
-  }
-
-  if (permissions.isLoading) {
-    return (
-      <DashboardLayout>
-        <div className="p-4 md:p-6 lg:p-8">
-          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-gray-700">Chargement des permissions...</div>
-        </div>
-      </DashboardLayout>
+    const succes = statut === "publie" ? (statutActuel === "publie" ? "Ressource enregistrée" : "Ressource publiée") : "Brouillon enregistré"
+    const r = await executer(
+      () => (ressource ? api.ressources.modifier(ressource.id, fd) : api.ressources.creer(fd)),
+      succes,
     )
+    if (r.ok) {
+      setPdf([])
+      onEnregistree(r.valeur)
+      if (ressource) detail.recharger()
+    }
   }
 
-  if (!canRead) {
+  if (!edition && !can("resources:create")) {
     return (
-      <DashboardLayout>
-        <div className="p-4 md:p-6 lg:p-8">
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">Accès refusé.</div>
-        </div>
-      </DashboardLayout>
+      <Carte className="flex flex-[1_1_320px] flex-col gap-2 p-6">
+        <h2 className="font-serif text-[26px] font-medium">Détail</h2>
+        <p className="text-sm text-gris">Choisis une ressource dans la liste pour la consulter.</p>
+      </Carte>
     )
   }
 
   return (
-    <DashboardLayout>
-      <div className="p-4 md:p-6 lg:p-8">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 md:mb-8">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-ajemiua-primary">Ressources Islamiques</h1>
-            <p className="text-ajemiua-muted-foreground text-sm md:text-base">
-              {isAdmin ? "Gérez les ressources islamiques" : "Consultez les ressources islamiques"}
-            </p>
-          </div>
-          {canCreate && (
-            <Button
-              onClick={openCreateDialog}
-              className="bg-ajemiua-primary text-ajemiua-primary-foreground hover:bg-ajemiua-accent"
-            >
-              <Plus className="w-5 h-5" />
-              <span className="hidden sm:inline">Ajouter une ressource</span>
-              <span className="sm:hidden">Ajouter</span>
-            </Button>
+    <CarteEditeur
+      titre={edition ? "Modifier le livre" : "Ajouter un livre"}
+      cle={`${ressource?.id ?? "nouveau"}-${cle}`}
+      className="flex-[1_1_320px] sm:p-6"
+      lectureSeule={!modifiable}
+      onSubmit={() => enregistrer("publie")}
+      etiquette={statutActuel && <EtiquetteStatut statut={statutActuel} />}
+      pied={
+        <>
+          {edition && (
+            <Bouton variante="discret" taille="sm" onClick={onAnnuler} disabled={enCours}>
+              {modifiable ? "Annuler" : "Fermer"}
+            </Bouton>
           )}
-        </div>
-
-        <div className="bg-white rounded-lg shadow p-4 md:p-5 mb-6">
-          <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <Input
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Rechercher (titre, description, contenu)..."
-                className="pl-9"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 lg:w-[720px]">
-              <Select value={filterType} onValueChange={(v) => setFilterType(v as typeof filterType)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tous types</SelectItem>
-                  <SelectItem value="article">article</SelectItem>
-                  <SelectItem value="pdf">pdf</SelectItem>
-                  <SelectItem value="audio">audio</SelectItem>
-                  <SelectItem value="video">video</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={filterCategory}
-                onValueChange={(v) => setFilterCategory(v as typeof filterCategory)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Catégorie" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Toutes catégories</SelectItem>
-                  <SelectItem value="general">general</SelectItem>
-                  <SelectItem value="tajwid">tajwid</SelectItem>
-                  <SelectItem value="fiqh">fiqh</SelectItem>
-                  <SelectItem value="aqida">aqida</SelectItem>
-                  <SelectItem value="hadith">hadith</SelectItem>
-                  <SelectItem value="coran">coran</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={filterStatus}
-                onValueChange={(v) => setFilterStatus(v as typeof filterStatus)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Statut" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tous statuts</SelectItem>
-                  <SelectItem value="publie">publie</SelectItem>
-                  <SelectItem value="brouillon">brouillon</SelectItem>
-                  <SelectItem value="archive">archive</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Tri" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="updated_desc">Dernière mise à jour (récent)</SelectItem>
-                  <SelectItem value="updated_asc">Dernière mise à jour (ancien)</SelectItem>
-                  <SelectItem value="title_asc">Titre (A-Z)</SelectItem>
-                  <SelectItem value="title_desc">Titre (Z-A)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="mt-3 text-xs md:text-sm text-gray-500">
-            {filteredResources.length} résultat(s) / {resources.length}
-          </div>
-        </div>
-
-        {isLoading ? (
-          <div className="flex justify-center items-center p-8">
-            <Loader2 className="h-8 w-8 animate-spin text-ajemiua-primary" />
-          </div>
-        ) : (
-          <div className="bg-white rounded-lg shadow overflow-hidden overflow-x-auto">
-            <table className="w-full min-w-[640px]">
-              <thead className="bg-ajemiua-muted border-b border-gray-200">
-                <tr>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Titre</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Type</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Catégorie</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Statut</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">En vedette</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Maj</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Fichiers</th>
-                  {(canUpdate || canDelete) && (
-                    <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Actions</th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {filteredResources.length === 0 ? (
-                  <tr>
-                    <td colSpan={(canUpdate || canDelete) ? 8 : 7} className="px-4 md:px-6 py-8 text-center text-gray-500">
-                      Aucune ressource trouvée
-                    </td>
-                  </tr>
-                ) : (
-                  sortedResources.map((resource) => (
-                    <tr key={resource.id} className="hover:bg-gray-50">
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm font-medium text-gray-900">
-                        <div className="flex flex-col">
-                          <span className="line-clamp-1">{resource.titre}</span>
-                          {resource.url && (
-                            <button
-                              type="button"
-                              onClick={() => openExternalUrl(resource)}
-                              className="text-xs text-blue-600 hover:underline text-left inline-flex items-center gap-1 mt-1"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              Lien externe
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">
-                        <Badge variant="secondary" className="capitalize">{resource.type}</Badge>
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">
-                        <Badge variant="outline" className="capitalize">{resource.categorie || "general"}</Badge>
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">
-                        {canUpdate ? (
-                          <Select
-                            value={(resource.statut || "publie") as NonNullable<RessourceIslamique["statut"]>}
-                            onValueChange={(v) => patchResource(resource.id, { statut: v })}
-                            disabled={updatingResourceId === resource.id}
-                          >
-                            <SelectTrigger className="h-8 w-36">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="publie">publie</SelectItem>
-                              <SelectItem value="brouillon">brouillon</SelectItem>
-                              <SelectItem value="archive">archive</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Badge variant="outline" className="capitalize">{resource.statut || "publie"}</Badge>
-                        )}
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">
-                        <Switch
-                          checked={Boolean(resource.is_featured)}
-                          disabled={!canUpdate || updatingResourceId === resource.id}
-                          onCheckedChange={(checked) =>
-                            patchResource(resource.id, { is_featured: String(Boolean(checked)) })
-                          }
-                        />
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600 whitespace-nowrap">
-                        {resource.updated_at || resource.created_at
-                          ? new Date(resource.updated_at || resource.created_at || "").toLocaleDateString("fr-FR")
-                          : "-"}
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">
-                        {String(resource.files_count ?? 0)}
-                      </td>
-                      {(canUpdate || canDelete) && (
-                        <td className="px-4 md:px-6 py-4 text-xs md:text-sm">
-                          <div className="flex items-center gap-2">
-                            <button
-                              className="p-1 hover:bg-emerald-100 rounded text-emerald-700"
-                              onClick={() => void openPrimaryResource(resource)}
-                              type="button"
-                              title="Aperçu"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </button>
-                            <button
-                              className="p-1 hover:bg-blue-100 rounded text-blue-600"
-                              onClick={() => void openEditDialog(resource)}
-                              type="button"
-                              title="Modifier"
-                              disabled={!canUpdate}
-                            >
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-                            <button
-                              className="p-1 hover:bg-red-100 rounded text-red-600"
-                              onClick={() => handleDelete(resource)}
-                              type="button"
-                              title="Supprimer"
-                              disabled={!canDelete}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          {modifiable && (
+            <>
+              <Bouton variante="discret" taille="sm" onClick={() => enregistrer("brouillon")} disabled={enCours}>
+                {statutActuel === "publie" ? "Repasser en brouillon" : statutActuel === "brouillon" ? "Enregistrer le brouillon" : "Brouillon"}
+              </Bouton>
+              <Bouton type="submit" taille="sm" className="flex-1" disabled={enCours}>
+                {enCours ? "Envoi…" : statutActuel === "publie" ? "Enregistrer" : "Publier"}
+              </Bouton>
+            </>
+          )}
+        </>
+      }
+    >
+      <ChoixPdf
+        label="Fichier PDF"
+        requis={!edition}
+        existants={existants}
+        fichiers={pdf}
+        onFichiers={setPdf}
+        erreur={erreurs.pdf ?? (detail.erreur && edition ? "Impossible d'afficher le fichier actuel." : null)}
+      />
+      <Champ label="Titre" requis erreur={erreurs.titre}>
+        {(id) => <input id={id} className={CLASSE_SAISIE} value={f.titre} onChange={(e) => maj("titre", e.target.value)} />}
+      </Champ>
+      <Champ label="Auteur" erreur={erreurs.auteur}>
+        {(id) => <input id={id} className={CLASSE_SAISIE} value={f.auteur} onChange={(e) => maj("auteur", e.target.value)} />}
+      </Champ>
+      <Champ label="Thème">
+        {(id) => (
+          <select id={id} className={CLASSE_SAISIE} value={f.categorie} onChange={(e) => maj("categorie", e.target.value as Categorie)}>
+            {(Object.keys(CATEGORIES) as Categorie[]).map((c) => (
+              <option key={c} value={c}>
+                {CATEGORIES[c].nom}
+              </option>
+            ))}
+          </select>
         )}
+      </Champ>
+      <Champ label="Résumé">
+        {(id) => (
+          <textarea
+            id={id}
+            className={cn(CLASSE_ZONE_TEXTE, "min-h-[100px]")}
+            value={f.resume}
+            onChange={(e) => maj("resume", e.target.value)}
+          />
+        )}
+      </Champ>
+      <div className="flex items-center justify-between gap-4">
+        <span className="flex flex-col gap-0.5">
+          <b className="text-sm text-encre">Mettre en avant</b>
+          <span className="text-[13px] text-gris">Affichée en premier dans la bibliothèque.</span>
+        </span>
+        <Interrupteur actif={f.enAvant} onChange={(v) => maj("enAvant", v)} label="Mettre en avant" />
+      </div>
+      {!edition && (
+        <p className="text-[13px] text-gris">
+          « Publier » la rend visible et prévient les membres par notification ; un brouillon reste invisible sur le site.
+        </p>
+      )}
+    </CarteEditeur>
+  )
+}
 
-        <Dialog open={Boolean(previewResource)} onOpenChange={() => setPreviewResource(null)}>
-          <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{previewResource?.titre}</DialogTitle>
-            </DialogHeader>
-            <div className="prose max-w-none whitespace-pre-wrap">
-              {previewResource?.contenu}
-            </div>
-          </DialogContent>
-        </Dialog>
+/* ------------------------------------------------------------------ page */
 
-        {(canCreate || canUpdate) && (
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>
-                {editingResource ? "Modifier une ressource" : "Ajouter une ressource islamique"}
-              </DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              {Object.keys(errors).length > 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                  Veuillez corriger les champs en rouge.
-                </div>
-              )}
-              <input type="hidden" {...register("type", { required: true })} />
-              <input type="hidden" {...register("categorie", { required: true })} />
-              <input type="hidden" {...register("statut", { required: true })} />
-              <div className="space-y-2">
-                <Label htmlFor="titre">Titre *</Label>
-                <Input
-                  id="titre"
-                  {...register("titre", { required: "Le titre est requis" })}
-                  placeholder="Titre de la ressource"
-                />
-                {errors.titre && <p className="text-sm text-amber-700">{errors.titre.message}</p>}
-              </div>
+export default function PageRessources() {
+  const { can } = usePermissions()
+  const lecture = can("resources:read")
+  const { donnees, chargement, erreur, recharger } = useChargement<RessourceIslamique[]>(
+    () => (lecture ? api.ressources.lister() : Promise.resolve([])),
+    [],
+    [lecture],
+  )
+  const { enCours, executer } = useActionContenu()
+  const [theme, setTheme] = useState<Categorie | null>(null)
+  const [recherche, setRecherche] = useState("")
+  const [selectionId, setSelectionId] = useState<number | null>(null)
+  const [demande, setDemande] = useState(0)
 
-              <div className="space-y-2">
-                <Label htmlFor="description">Description</Label>
-                <Textarea
-                  id="description"
-                  {...register("description")}
-                  placeholder="Résumé (optionnel)"
-                  rows={3}
-                />
-              </div>
+  const selection = donnees.find((r) => r.id === selectionId) ?? null
+  const ouvrir = useCallback((id: number | null) => {
+    setSelectionId(id)
+    setDemande((d) => d + 1)
+  }, [])
 
-              <div className="space-y-2">
-                <Label htmlFor="contenu">Contenu</Label>
-                <Textarea
-                  id="contenu"
-                  {...register("contenu")}
-                  placeholder="Contenu de la ressource"
-                  rows={6}
-                />
-              </div>
+  const parTheme = useMemo(() => {
+    const n: Partial<Record<Categorie, number>> = {}
+    for (const r of donnees) n[r.categorie ?? "general"] = (n[r.categorie ?? "general"] ?? 0) + 1
+    return n
+  }, [donnees])
 
-              <div className="space-y-2">
-                <Label htmlFor="type">Type *</Label>
-                <Select
-                  value={selectedType}
-                  onValueChange={(v) => setValue("type", v as RessourceFormData["type"], { shouldValidate: true })}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="article">article</SelectItem>
-                    <SelectItem value="pdf">pdf</SelectItem>
-                    <SelectItem value="audio">audio</SelectItem>
-                    <SelectItem value="video">video</SelectItem>
-                  </SelectContent>
-                </Select>
-                {errors.type && <p className="text-sm text-amber-700">{errors.type.message}</p>}
-              </div>
+  const q = recherche.trim().toLowerCase()
+  const visibles = useMemo(
+    () =>
+      [...donnees]
+        .filter((r) => !theme || (r.categorie ?? "general") === theme)
+        .filter((r) => !q || `${r.titre} ${r.auteur_nom ?? ""} ${r.description ?? ""}`.toLowerCase().includes(q))
+        .sort((a, b) => (b.updated_at || b.created_at || "").localeCompare(a.updated_at || a.created_at || "") || b.id - a.id),
+    [donnees, theme, q],
+  )
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="categorie">Catégorie *</Label>
-                  <Select
-                    value={watch("categorie")}
-                    onValueChange={(v) => setValue("categorie", v as RessourceFormData["categorie"], { shouldValidate: true })}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Catégorie" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="general">general</SelectItem>
-                      <SelectItem value="tajwid">tajwid</SelectItem>
-                      <SelectItem value="fiqh">fiqh</SelectItem>
-                      <SelectItem value="aqida">aqida</SelectItem>
-                      <SelectItem value="hadith">hadith</SelectItem>
-                      <SelectItem value="coran">coran</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {errors.categorie && <p className="text-sm text-amber-700">{errors.categorie.message as any}</p>}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="statut">Statut *</Label>
-                  <Select
-                    value={watch("statut")}
-                    onValueChange={(v) => setValue("statut", v as RessourceFormData["statut"], { shouldValidate: true })}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Statut" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="publie">publie</SelectItem>
-                      <SelectItem value="brouillon">brouillon</SelectItem>
-                      <SelectItem value="archive">archive</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {errors.statut && <p className="text-sm text-amber-700">{errors.statut.message as any}</p>}
-                </div>
-              </div>
+  const basculerArchive = async (r: RessourceIslamique) => {
+    const archivee = statutDe(r) === "archive"
+    const fd = new FormData()
+    fd.append("statut", archivee ? "publie" : "archive")
+    const res = await executer(
+      () => api.ressources.modifier(r.id, fd),
+      archivee ? "Ressource republiée" : "Ressource archivée",
+    )
+    if (res.ok) recharger()
+  }
 
-              <div className="space-y-2">
-                <Label htmlFor="url">Lien externe (ou fichier) *</Label>
-                <Input
-                  id="url"
-                  type="url"
-                  {...register("url", {
-                    validate: (v) => {
-                      const hasUrl = Boolean((v || "").trim())
-                      const hasFiles = Boolean(watchedFiles && watchedFiles.length)
-                      if (hasUrl || hasFiles) return true
-                      return "Veuillez fournir un lien ou au moins un fichier"
-                    },
-                  })}
-                  placeholder="https://..."
-                />
-                {errors.url && <p className="text-sm text-amber-700">{errors.url.message as any}</p>}
-              </div>
+  const suppression = useSuppression<RessourceIslamique>({
+    supprimer: (cibles) => Promise.all(cibles.map((r) => api.ressources.supprimer(r.id))),
+    succes: () => "Ressource supprimée",
+    apres: (cibles) => {
+      if (cibles.some((r) => r.id === selectionId)) setSelectionId(null)
+      recharger()
+    },
+  })
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="fichiers">Fichiers (ou lien) *</Label>
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor="is_featured">En vedette</Label>
-                    <Switch
-                      checked={Boolean(watch("is_featured"))}
-                      onCheckedChange={(checked) => setValue("is_featured", checked)}
-                    />
-                  </div>
-                </div>
-                <Input
-                  id="fichiers"
-                  type="file"
-                  multiple
-                  accept=".pdf,.mp3,.mp4"
-                  {...register("fichiers", {
-                    validate: (v) => {
-                      const hasFiles = Boolean(v && v.length)
-                      const hasUrl = Boolean((watchedUrl || "").trim())
-                      if (hasFiles || hasUrl) return true
-                      return "Veuillez fournir au moins un fichier ou un lien"
-                    },
-                  })}
-                />
-                {errors.fichiers && <p className="text-sm text-amber-700">{errors.fichiers.message as any}</p>}
-              </div>
+  const colonnes: Colonne<RessourceIslamique>[] = [
+    {
+      cle: "titre",
+      titre: "Titre",
+      className: "w-[38%]",
+      rendu: (r) => (
+        <span className="flex items-center gap-3.5">
+          <span
+            aria-hidden="true"
+            className="h-[46px] w-[34px] flex-none rounded-[3px_6px_6px_3px] shadow-[inset_4px_0_0_rgba(0,0,0,.18)]"
+            style={{ background: COULEUR_DOS[r.categorie ?? "general"] }}
+          />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <b className="text-encre">{r.titre}</b>
+            {r.auteur_nom && <span className="text-[13px] text-gris">{r.auteur_nom}</span>}
+          </span>
+        </span>
+      ),
+    },
+    { cle: "theme", titre: "Thème", rendu: (r) => <Etiquette ton="bleu">{nomCategorie(r.categorie)}</Etiquette> },
+    { cle: "fichier", titre: "Fichier", rendu: (r) => <span className="text-gris">{descriptionFichier(r)}</span> },
+    {
+      cle: "telechargements",
+      titre: "Téléchargements",
+      rendu: (r) => <span className="font-semibold tabular-nums text-encre">{(r.telechargements ?? 0).toLocaleString("fr-FR")}</span>,
+    },
+    {
+      cle: "statut",
+      titre: "Statut",
+      rendu: (r) => (
+        <span className="flex flex-wrap gap-1.5">
+          <EtiquetteStatut statut={statutDe(r)} />
+          {r.is_featured && <Etiquette ton="or">En avant</Etiquette>}
+        </span>
+      ),
+    },
+    {
+      cle: "actions",
+      titre: <span className="sr-only">Actions</span>,
+      rendu: (r) => (
+        <span className="flex justify-end gap-1.5">
+          <BoutonIcone
+            icone={can("resources:update") ? Pencil : Eye}
+            label={`${can("resources:update") ? "Modifier" : "Voir"} « ${r.titre} »`}
+            onClick={() => ouvrir(r.id)}
+          />
+          {can("resources:update") && (
+            <BoutonIcone
+              icone={statutDe(r) === "archive" ? ArchiveRestore : Archive}
+              label={`${statutDe(r) === "archive" ? "Republier" : "Archiver"} « ${r.titre} »`}
+              onClick={() => basculerArchive(r)}
+              disabled={enCours}
+            />
+          )}
+          {can("resources:delete") && (
+            <BoutonIcone icone={Trash2} danger label={`Supprimer « ${r.titre} »`} onClick={() => suppression.demander(r)} />
+          )}
+        </span>
+      ),
+    },
+  ]
 
-              <DialogFooter>
-                <Button
+  return (
+    <PageContenus
+      codeLecture="resources:read"
+      titre="Ressources"
+      sousTitre="Les livres et supports PDF téléchargeables depuis la bibliothèque du site."
+      actions={
+        <LienBouton href="/resources" variante="discret" taille="sm">
+          <BookOpen className="size-[17px]" strokeWidth={1.9} aria-hidden="true" />
+          Voir la bibliothèque
+        </LienBouton>
+      }
+    >
+      <div className="flex flex-wrap items-start gap-5">
+        <Carte className="flex flex-[999_1_640px] flex-col gap-4 p-4 sm:p-[22px]">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer par thème">
+            {(Object.keys(CATEGORIES) as Categorie[]).map((c) => {
+              const on = theme === c
+              return (
+                <button
+                  key={c}
                   type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setIsDialogOpen(false)
-                    setEditingResource(null)
-                    reset()
-                  }}
-                >
-                  Annuler
-                </Button>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      En cours...
-                    </>
-                  ) : (
-                    editingResource ? "Enregistrer" : "Créer"
+                  aria-pressed={on}
+                  onClick={() => setTheme(on ? null : c)}
+                  className={cn(
+                    "inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-colors",
+                    on ? "bg-vert text-white" : "bg-[#EEF2EF] text-gris hover:text-vert",
                   )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-        )}
+                >
+                  {CATEGORIES[c].nom}
+                  <b className={on ? "text-white" : "text-encre"}>{parTheme[c] ?? 0}</b>
+                </button>
+              )
+            })}
+          </div>
+          <Recherche valeur={recherche} onChange={setRecherche} placeholder="Rechercher un titre ou un auteur" />
+          <EtatListe
+            chargement={chargement}
+            erreur={erreur}
+            onReessayer={recharger}
+            estVide={visibles.length === 0}
+            vide={
+              <VideCompact icone={q || theme ? SearchX : BookOpen}>
+                {q || theme ? "Aucune ressource ne correspond à ces filtres." : "Aucune ressource pour le moment."}
+              </VideCompact>
+            }
+          >
+            <Tableau colonnes={colonnes} lignes={visibles} cle={(r) => r.id} largeurMin={760} className="rounded-2xl" />
+          </EtatListe>
+          <span className="text-[13px] font-medium text-gris">
+            Seules les ressources publiées au format PDF apparaissent dans la bibliothèque ; celles mises en avant sont affichées en premier.
+          </span>
+        </Carte>
 
-        <ConfirmDialog
-          open={!!deleteTarget}
-          onOpenChange={(open) => {
-            if (!open) setDeleteTarget(null)
+        <EditeurRessource
+          ressource={selection}
+          cle={demande}
+          onAnnuler={() => ouvrir(null)}
+          onEnregistree={(r) => {
+            setSelectionId(r.id)
+            recharger()
           }}
-          title="Supprimer"
-          description="Supprimer cette ressource ?"
-          cancelText="Annuler"
-          confirmText="Supprimer"
-          confirmVariant="default"
-          confirmClassName="bg-ajemiua-primary hover:bg-ajemiua-accent"
-          isLoading={isDeleting}
-          onConfirm={confirmDelete}
         />
       </div>
-    </DashboardLayout>
+
+      <ConfirmationSuppression
+        {...suppression.proprietes}
+        titre={`Supprimer « ${suppression.cibles[0]?.titre ?? ""} » ?`}
+        description="La ressource et ses fichiers seront supprimés définitivement. Pour la retirer du site sans la perdre, archive-la."
+      />
+    </PageContenus>
   )
 }

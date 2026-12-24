@@ -1,988 +1,620 @@
 "use client"
 
-import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
-import { useEffect, useRef, useState } from "react"
-import { Search, Loader2, ChevronDown, Pencil } from "lucide-react"
-import { AdminService } from "@/lib/api/admin"
-import { API_ENDPOINTS, getApiUrl, getAuthHeaders } from "@/configs/config"
-import { authFetch } from "@/lib/api/auth-fetch"
-import { useAuth } from "@/contexts/AuthContext"
-import { useToast } from "@/hooks/use-toast"
-import { usePermissions } from "@/hooks/use-permissions"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
-import type { User } from "@/types"
+import { api } from "@/lib/api"
+import { Suspense, useEffect, useMemo, useState } from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Lock, Plus, Users } from "lucide-react"
+import { PageBureau } from "@/components/back-office/coque-bureau"
+import {
+  Bouton,
+  BoutonIcone,
+  CLASSE_SAISIE,
+  Coche,
+  MessageErreur,
+  Onglets,
+  Recherche,
+  Squelette,
+  Tableau,
+  Vide,
+  type Colonne,
+} from "@/components/back-office/ui"
+import { ActionsMembre } from "@/components/back-office/membres/actions-membre"
+import { DemandesAdhesion } from "@/components/back-office/membres/demandes-adhesion"
+import { CelluleMembre, RolesMembre, StatutCompte, StatutMotDePasse } from "@/components/back-office/membres/cellule-membre"
+import { exporterMembresPdf, libelleRole, MATRICULE_SYSTEME, nomComplet, rolesDe } from "@/components/back-office/membres/outils"
+import { PanneauCreation } from "@/components/back-office/membres/panneau-creation"
+import { PanneauImport } from "@/components/back-office/membres/panneau-import"
+import { PanneauModification } from "@/components/back-office/membres/panneau-modification"
+import { ReinitialisationMotDePasse } from "@/components/back-office/membres/reinitialisation-mot-de-passe"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import jsPDF from "jspdf"
-import autoTable from "jspdf-autotable"
+import { useAuth } from "@/contexts/AuthContext"
+import { useChargement } from "@/hooks/use-chargement"
+import { usePermissions } from "@/hooks/use-permissions"
+import { useToast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
+import type { DemandeAdhesion, Role, User } from "@/types"
 
-export default function MembersPage() {
+type Filtre = "tous" | "actifs" | "desactives" | "mdp"
+
+const FILTRES: Record<Filtre, (u: User) => boolean> = {
+  tous: () => true,
+  actifs: (u) => u.is_member,
+  desactives: (u) => !u.is_member,
+  mdp: (u) => !u.password_changed,
+}
+
+const PAR_PAGE = 20
+const CLASSE_FILTRE = cn(CLASSE_SAISIE, "min-h-11 w-full rounded-full text-sm sm:w-auto")
+const sansAccents = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+
+function PageMembres() {
   const { user } = useAuth()
+  const { can } = usePermissions()
   const { toast } = useToast()
-  const permissions = usePermissions()
-  const [users, setUsers] = useState<User[]>([])
-  const [roles, setRoles] = useState<Array<{ id: number; type: string }>>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [searchTerm, setSearchTerm] = useState("")
-  const [isAddUserMenuOpen, setIsAddUserMenuOpen] = useState(false)
-  const addUserMenuRef = useRef<HTMLDivElement | null>(null)
-  const [isManualAddDialogOpen, setIsManualAddDialogOpen] = useState(false)
-  const [isExcelImportDialogOpen, setIsExcelImportDialogOpen] = useState(false)
-  const [excelFile, setExcelFile] = useState<File | null>(null)
-  const [isImportingExcel, setIsImportingExcel] = useState(false)
-  const [isCreatingUser, setIsCreatingUser] = useState(false)
-  const [manualFormErrors, setManualFormErrors] = useState<Record<string, string>>({})
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
-  const [editUser, setEditUser] = useState<User | null>(null)
-  const [isUpdatingUser, setIsUpdatingUser] = useState(false)
-  const [editFormErrors, setEditFormErrors] = useState<Record<string, string>>({})
-  const [manualUserForm, setManualUserForm] = useState({
-    nom: "",
-    prenom: "",
-    telephone: "",
-    filiere: "",
-    genre: "",
-  })
+  const router = useRouter()
+  const chemin = usePathname()
+  const parametres = useSearchParams()
 
-  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
+  const peutLire = can("members:read")
+  const peutCreer = can("members:create")
+  const peutModifier = can("members:update")
+  const peutSupprimer = can("members:delete")
+  const peutGererRoles = can("roles:update")
 
-  const [editUserForm, setEditUserForm] = useState({
-    matricule: "",
-    nom: "",
-    prenom: "",
-    telephone: "",
-    filiere: "",
-    genre: "",
-    roleId: "",
-  })
-
-  const validateManualForm = () => {
-    const next: Record<string, string> = {}
-    if (!manualUserForm.nom.trim()) next.nom = "Le nom est requis"
-    if (!manualUserForm.prenom.trim()) next.prenom = "Le prénom est requis"
-    if (!manualUserForm.telephone.trim()) next.telephone = "Le téléphone est requis"
-    if (!manualUserForm.filiere.trim()) next.filiere = "La filière est requise"
-    if (!manualUserForm.genre.trim()) next.genre = "Le genre est requis"
-    setManualFormErrors(next)
-    return Object.keys(next).length === 0
-  }
-
-  const validateEditForm = () => {
-    const next: Record<string, string> = {}
-    if (!editUserForm.nom.trim()) next.nom = "Le nom est requis"
-    if (!editUserForm.prenom.trim()) next.prenom = "Le prénom est requis"
-    if (!editUserForm.telephone.trim()) next.telephone = "Le téléphone est requis"
-    if (!editUserForm.filiere.trim()) next.filiere = "La filière est requise"
-    if (!editUserForm.genre.trim()) next.genre = "Le genre est requis"
-    if (editUserForm.matricule !== "ADMIN001" && !editUserForm.roleId.trim()) {
-      next.roleId = "Le rôle est requis"
-    }
-    setEditFormErrors(next)
-    return Object.keys(next).length === 0
-  }
-
-  const fetchUsers = async () => {
-    try {
-      setIsLoading(true)
-      setError(null)
-      const data = await AdminService.getAllUsers()
-      setUsers(data)
-    } catch (err: any) {
-      setError(err.message || "Erreur lors du chargement des utilisateurs")
-      console.error(err)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleUpdateUser = async () => {
-    if (!editUser) return
-
-    try {
-      setIsUpdatingUser(true)
-
-      const payload: Parameters<typeof AdminService.updateUser>[1] = {
-        nom: editUserForm.nom.trim(),
-        prenom: editUserForm.prenom.trim(),
-        telephone: editUserForm.telephone.trim(),
-        filiere: editUserForm.filiere.trim(),
-        genre: editUserForm.genre.trim(),
-      }
-
-      if (editUser.matricule !== "ADMIN001") {
-        const roleId = editUserForm.roleId ? Number(editUserForm.roleId) : null
-        if (roleId && Number.isFinite(roleId)) {
-          payload.roles_ids = [roleId]
-        } else {
-          payload.roles_ids = []
-        }
-      }
-
-      const updated = await AdminService.updateUser(editUser.id, payload)
-      setUsers((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
-
-      toast({
-        title: "Utilisateur modifié",
-        description: "Les informations ont été mises à jour avec succès.",
-      })
-
-      setIsEditDialogOpen(false)
-      setEditUser(null)
-    } catch (err: any) {
-      toast({
-        title: "Modification échouée",
-        description: err.message || "Erreur lors de la modification",
-        variant: "destructive",
-      })
-    } finally {
-      setIsUpdatingUser(false)
-    }
-  }
-
-  const fetchRoles = async () => {
-    try {
-      const response = await authFetch(getApiUrl(API_ENDPOINTS.ROLES), {
-        method: "GET",
-        headers: getAuthHeaders(),
-      })
-
-      if (!response.ok) {
-        throw new Error("Erreur lors du chargement des rôles")
-      }
-
-      const data = (await response.json()) as Array<{ id: number; type: string }>
-      setRoles(data)
-    } catch (err: any) {
-      console.error(err)
-    }
-  }
-
-  useEffect(() => {
-    if (!user) return
-    if (permissions.isLoading) return
-
-    if (permissions.can("members:read")) {
-      fetchUsers()
-      fetchRoles()
-      return
-    }
-
-    setError("Vous n'avez pas les permissions pour accéder à cette page")
-    setIsLoading(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, permissions.isLoading])
-
-  const getPrimaryRoleId = (u: User): number | null => {
-    const userRoles = u.roles || []
-    if (userRoles.length === 0) return null
-    const first = userRoles[0]
-    if (typeof first === "number") return first
-    return first.id
-  }
-
-  const getRoleLabels = (u: User): string[] => {
-    const userRoles = u.roles || []
-    if (userRoles.length === 0) return []
-
-    const labels = userRoles
-      .map((r) => {
-        if (typeof r === "number") {
-          return roles.find((x) => x.id === r)?.type || ""
-        }
-        return (r as any)?.type || ""
-      })
-      .map((x) => (x || "").trim())
-      .filter(Boolean)
-
-    return Array.from(new Set(labels))
-  }
-
-  const openEdit = (u: User) => {
-    setEditUser(u)
-    const roleId = getPrimaryRoleId(u)
-    setEditUserForm({
-      matricule: u.matricule,
-      nom: u.nom,
-      prenom: u.prenom,
-      telephone: u.telephone,
-      filiere: u.filiere || "",
-      genre: u.genre || "",
-      roleId: roleId ? String(roleId) : "",
-    })
-    setEditFormErrors({})
-    setIsEditDialogOpen(true)
-  }
-
-  useEffect(() => {
-    if (!isAddUserMenuOpen) return
-
-    const handleClickOutside = (event: MouseEvent) => {
-      const targetNode = event.target as Node | null
-      if (!targetNode) return
-
-      if (addUserMenuRef.current && !addUserMenuRef.current.contains(targetNode)) {
-        setIsAddUserMenuOpen(false)
-      }
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsAddUserMenuOpen(false)
-      }
-    }
-
-    document.addEventListener("mousedown", handleClickOutside)
-    document.addEventListener("keydown", handleKeyDown)
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside)
-      document.removeEventListener("keydown", handleKeyDown)
-    }
-  }, [isAddUserMenuOpen])
-
-  const filteredUsers = users.filter(
-    (user) => {
-      const q = searchTerm.trim().toLowerCase()
-      if (!q) return true
-
-      const name = `${user.prenom} ${user.nom}`.toLowerCase()
-      const matricule = (user.matricule || "").toLowerCase()
-      const phone = user.telephone || ""
-      const roleLabels = getRoleLabels(user).join(" ").toLowerCase()
-
-      return (
-        name.includes(q) ||
-        matricule.includes(q) ||
-        phone.includes(searchTerm.trim()) ||
-        roleLabels.includes(q)
-      )
-    }
+  const membres = useChargement<User[]>(() => (peutLire ? api.membres.lister() : Promise.resolve([])), [], [peutLire])
+  const demandes = useChargement<DemandeAdhesion[]>(() => (peutLire ? api.adhesions.lister() : Promise.resolve([])), [], [peutLire])
+  const listeRoles = useChargement<Role[]>(
+    () => (can("roles:read") ? api.roles.lister() : Promise.resolve([])),
+    [],
+    [can("roles:read")],
   )
 
-  const roleStats = filteredUsers.reduce<Record<string, number>>((acc, u) => {
-    const labels = getRoleLabels(u)
-    if (labels.length === 0) {
-      acc["Sans rôle"] = (acc["Sans rôle"] || 0) + 1
-      return acc
-    }
-    for (const label of labels) {
-      acc[label] = (acc[label] || 0) + 1
-    }
-    return acc
-  }, {})
+  const [filtre, setFiltre] = useState<Filtre>("tous")
+  const [vueDemandes, setVueDemandes] = useState(false)
+  const [recherche, setRecherche] = useState("")
+  const [filiere, setFiliere] = useState("")
+  const [roleFiltre, setRoleFiltre] = useState("")
+  const [page, setPage] = useState(1)
+  const [selection, setSelection] = useState<number[]>([])
+  const [actionGroupee, setActionGroupee] = useState(false)
 
-  const roleStatsEntries = Object.entries(roleStats).sort((a, b) => b[1] - a[1])
+  const [creation, setCreation] = useState(false)
+  const [importation, setImportation] = useState(false)
+  const [enEdition, setEnEdition] = useState<User | null>(null)
+  const [aReinitialiser, setAReinitialiser] = useState<User | null>(null)
+  const [aSupprimer, setASupprimer] = useState<User | null>(null)
+  const [suppression, setSuppression] = useState(false)
+  const [exportEnCours, setExportEnCours] = useState(false)
 
-  const handleDelete = async (userId: number) => {
-    try {
-      setIsDeleting(true)
-      await AdminService.deleteUser(userId)
-      setUsers((prev) => prev.filter((u) => u.id !== userId))
+  // Raccourcis du tableau de bord : ?nouveau=1, ?import=1 et ?demandes=1
+  useEffect(() => {
+    const nouveau = parametres.get("nouveau") === "1"
+    const importer = parametres.get("import") === "1"
+    const versDemandes = parametres.get("demandes") === "1"
+    if (!nouveau && !importer && !versDemandes) return
+    if (versDemandes) setVueDemandes(true)
+    if (peutCreer) {
+      if (nouveau) setCreation(true)
+      else if (importer) setImportation(true)
+    }
+    router.replace(chemin, { scroll: false })
+  }, [parametres, peutCreer, router, chemin])
+
+  const tous = membres.donnees
+
+  /** Tous les rôles connus : ceux de l'API, sinon ceux portés par les membres */
+  const roles = useMemo(() => {
+    if (listeRoles.donnees.length) return listeRoles.donnees
+    const vus = new Map<number, Role>()
+    for (const u of tous) for (const r of rolesDe(u)) vus.set(r.id, r)
+    return [...vus.values()].sort((a, b) => a.type.localeCompare(b.type, "fr"))
+  }, [listeRoles.donnees, tous])
+
+  const filieres = useMemo(
+    () => [...new Set(tous.map((u) => (u.filiere ?? "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")),
+    [tous],
+  )
+
+  const nombres = useMemo(
+    () => Object.fromEntries((Object.keys(FILTRES) as Filtre[]).map((f) => [f, tous.filter(FILTRES[f]).length])) as Record<Filtre, number>,
+    [tous],
+  )
+
+  const affiches = useMemo(() => {
+    const q = sansAccents(recherche.trim())
+    const chiffres = recherche.replace(/\D/g, "")
+    return tous.filter((u) => {
+      if (!FILTRES[filtre](u)) return false
+      if (filiere && (u.filiere ?? "").trim() !== filiere) return false
+      if (roleFiltre && !rolesDe(u, roles).some((r) => String(r.id) === roleFiltre)) return false
+      if (!q) return true
+      return (
+        sansAccents(`${u.prenom} ${u.nom} ${u.nom} ${u.prenom}`).includes(q) ||
+        sansAccents(u.matricule ?? "").includes(q) ||
+        (!!chiffres && (u.telephone ?? "").replace(/\D/g, "").includes(chiffres))
+      )
+    })
+  }, [tous, filtre, filiere, roleFiltre, recherche, roles])
+
+  useEffect(() => setPage(1), [filtre, filiere, roleFiltre, recherche])
+  useEffect(() => setSelection((s) => s.filter((id) => tous.some((u) => u.id === id))), [tous])
+
+  const pages = Math.max(1, Math.ceil(affiches.length / PAR_PAGE))
+  const pageCourante = Math.min(page, pages)
+  const visibles = affiches.slice((pageCourante - 1) * PAR_PAGE, pageCourante * PAR_PAGE)
+
+  const remplacer = (m: User) => membres.setDonnees((liste) => liste.map((u) => (u.id === m.id ? m : u)))
+  const estProtege = (u: User) => u.id === user?.id || u.matricule === MATRICULE_SYSTEME
+
+  /* ---------------------------------------------------------------- actions */
+
+  const basculer = async (cibles: User[], actif: boolean) => {
+    const aTraiter = cibles.filter((u) => u.id !== user?.id && u.is_member !== actif)
+    if (!aTraiter.length) return
+    setActionGroupee(true)
+    const resultats = await Promise.allSettled(aTraiter.map((u) => api.membres.modifier(u.id, { is_member: actif })))
+    const ok = resultats.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))
+    const echecs = resultats.filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    membres.setDonnees((liste) => liste.map((u) => ok.find((m) => m.id === u.id) ?? u))
+    setActionGroupee(false)
+    setSelection([])
+    if (ok.length) {
       toast({
-        title: "Utilisateur supprimé",
-        description: "L'utilisateur a été supprimé avec succès.",
+        title: actif ? "Compte réactivé" : "Compte désactivé",
+        description:
+          ok.length === 1
+            ? `${nomComplet(ok[0])} ${actif ? "peut de nouveau se connecter" : "ne peut plus se connecter"}.`
+            : `${ok.length} comptes ${actif ? "réactivés" : "désactivés"}.`,
       })
-    } catch (err: any) {
+    }
+    if (echecs.length) {
       toast({
-        title: "Erreur",
-        description: err.message || "Erreur lors de la suppression",
+        title: "Certains comptes n'ont pas été modifiés",
+        description: echecs[0].reason instanceof Error ? echecs[0].reason.message : "Erreur lors de la modification.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  /** « Changer le rôle » : la sélection reçoit ce rôle seul (ses autres rôles sont retirés) */
+  const changerRoleGroupe = async (cibles: User[], roleId: number) => {
+    const role = roles.find((r) => r.id === roleId)
+    const aTraiter = cibles.filter((u) => !estProtege(u))
+    if (!role || !aTraiter.length) return
+    if (
+      !window.confirm(
+        `Donner le rôle « ${libelleRole(role.type)} » à ${aTraiter.length} membre${aTraiter.length > 1 ? "s" : ""} ? Leurs autres rôles seront retirés.`,
+      )
+    )
+      return
+    setActionGroupee(true)
+    const resultats = await Promise.allSettled(aTraiter.map((u) => api.membres.modifier(u.id, { roles_ids: [roleId] })))
+    const echecs = resultats.filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    setActionGroupee(false)
+    setSelection([])
+    membres.recharger()
+    const ok = aTraiter.length - echecs.length
+    if (ok) toast({ title: ok === 1 ? "Rôle modifié" : `Rôle modifié pour ${ok} membres` })
+    if (echecs.length)
+      toast({
+        title: "Certains rôles n'ont pas été modifiés",
+        description: echecs[0].reason instanceof Error ? echecs[0].reason.message : "Erreur lors de la modification.",
+        variant: "destructive",
+      })
+  }
+
+  /** Réinitialisation groupée : chaque compte reçoit le mot de passe de départ, à changer à la connexion */
+  const reinitialiserGroupe = async (cibles: User[]) => {
+    const aTraiter = cibles.filter((u) => u.id !== user?.id)
+    if (!aTraiter.length) return
+    if (!window.confirm(`Réinitialiser le mot de passe de ${aTraiter.length} compte${aTraiter.length > 1 ? "s" : ""} ?`)) return
+    setActionGroupee(true)
+    const resultats = await Promise.allSettled(aTraiter.map((u) => api.membres.reinitialiserMotDePasse(u.id)))
+    const ok = aTraiter.filter((_, i) => resultats[i].status === "fulfilled")
+    const premier = resultats.find((r) => r.status === "fulfilled") as
+      | PromiseFulfilledResult<Awaited<ReturnType<typeof api.membres.reinitialiserMotDePasse>>>
+      | undefined
+    const echecs = resultats.filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    membres.setDonnees((liste) => liste.map((u) => (ok.some((m) => m.id === u.id) ? { ...u, password_changed: false } : u)))
+    setActionGroupee(false)
+    setSelection([])
+    if (ok.length && premier) {
+      toast({
+        title: ok.length === 1 ? "Mot de passe réinitialisé" : `${ok.length} mots de passe réinitialisés`,
+        description: `Mot de passe de départ : ${premier.value.credentials.password}. Il faudra le changer à la connexion.`,
+      })
+    }
+    if (echecs.length) {
+      toast({
+        title: "Certains mots de passe n'ont pas été réinitialisés",
+        description: echecs[0].reason instanceof Error ? echecs[0].reason.message : "Erreur lors de la réinitialisation.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const supprimer = async () => {
+    if (!aSupprimer) return
+    setSuppression(true)
+    try {
+      await api.membres.supprimer(aSupprimer.id)
+      membres.setDonnees((liste) => liste.filter((u) => u.id !== aSupprimer.id))
+      toast({ title: "Membre supprimé", description: `Le compte de ${nomComplet(aSupprimer)} a été supprimé.` })
+      setASupprimer(null)
+    } catch (err) {
+      toast({
+        title: "Suppression impossible",
+        description: err instanceof Error ? err.message : "Erreur lors de la suppression.",
         variant: "destructive",
       })
     } finally {
-      setIsDeleting(false)
-      setDeleteTargetId(null)
+      setSuppression(false)
     }
   }
 
-  const handleManualAdd = () => {
-    setIsAddUserMenuOpen(false)
-    setIsManualAddDialogOpen(true)
+  const exporter = async () => {
+    setExportEnCours(true)
+    try {
+      const libelle = { tous: "Membres", actifs: "Membres actifs", desactives: "Comptes désactivés", mdp: "Mot de passe à changer" }[filtre]
+      await exporterMembresPdf(affiches, libelle)
+    } catch (err) {
+      toast({
+        title: "PDF non généré",
+        description: err instanceof Error ? err.message : "Impossible de générer le PDF.",
+        variant: "destructive",
+      })
+    } finally {
+      setExportEnCours(false)
+    }
   }
 
-  const handleExcelImport = () => {
-    setIsAddUserMenuOpen(false)
-    setExcelFile(null)
-    setIsExcelImportDialogOpen(true)
-  }
+  /* ---------------------------------------------------------------- tableau */
 
-  const downloadImportPdf = (created: { user: User; credentials: { matricule: string; password: string } }[]) => {
-    if (!created || created.length === 0) return
+  const selectionnables = peutModifier ? visibles.filter((u) => u.id !== user?.id) : []
+  const toutCoche = selectionnables.length > 0 && selectionnables.every((u) => selection.includes(u.id))
+  const choisis = tous.filter((u) => selection.includes(u.id))
 
-    const loginUrl = `${window.location.origin}/authentification/login`
-    const now = new Date()
-    const dateLabel = now.toISOString().slice(0, 10)
+  const colonnes: Colonne<User>[] = [
+    ...(peutModifier
+      ? [
+          {
+            cle: "selection",
+            className: "w-12 pr-0",
+            titre: (
+              <Coche
+                coche={toutCoche}
+                label="Tout sélectionner sur cette page"
+                disabled={!selectionnables.length}
+                onChange={(v) =>
+                  setSelection((s) =>
+                    v
+                      ? [...new Set([...s, ...selectionnables.map((u) => u.id)])]
+                      : s.filter((id) => !selectionnables.some((u) => u.id === id)),
+                  )
+                }
+              />
+            ),
+            rendu: (u: User) =>
+              u.id === user?.id ? null : (
+                <Coche
+                  coche={selection.includes(u.id)}
+                  label={`Sélectionner ${nomComplet(u) || u.matricule}`}
+                  onChange={(v) => setSelection((s) => (v ? [...s, u.id] : s.filter((id) => id !== u.id)))}
+                />
+              ),
+          } satisfies Colonne<User>,
+        ]
+      : []),
+    { cle: "membre", titre: "Membre", rendu: (u) => <CelluleMembre membre={u} />, className: "min-w-[230px]" },
+    {
+      cle: "telephone",
+      titre: "Téléphone",
+      rendu: (u) => <span className="whitespace-nowrap tabular-nums">{u.telephone || "—"}</span>,
+    },
+    { cle: "role", titre: "Rôle", rendu: (u) => <RolesMembre membre={u} roles={roles} /> },
+    { cle: "compte", titre: "Compte", rendu: (u) => <StatutCompte actif={u.is_member} /> },
+    { cle: "mdp", titre: "Mot de passe", rendu: (u) => <StatutMotDePasse change={u.password_changed} /> },
+    {
+      cle: "actions",
+      titre: <span className="sr-only">Actions</span>,
+      className: "w-16 text-right",
+      rendu: (u) => (
+        <ActionsMembre
+          membre={u}
+          onModifier={peutModifier ? () => setEnEdition(u) : undefined}
+          onBasculer={peutModifier && u.id !== user?.id ? () => basculer([u], !u.is_member) : undefined}
+          onReinitialiser={peutModifier && u.id !== user?.id ? () => setAReinitialiser(u) : undefined}
+          onSupprimer={peutSupprimer && !estProtege(u) ? () => setASupprimer(u) : undefined}
+        />
+      ),
+    },
+  ]
 
-    const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" })
-    doc.setFontSize(16)
-    doc.text("Accès par défaut - Import des membres", 40, 48)
-
-    doc.setFontSize(10)
-    doc.text(`Date: ${now.toLocaleString("fr-FR")}`, 40, 68)
-    doc.text(`Lien de connexion: ${loginUrl}`, 40, 84)
-
-    const rows = created.map((c) => {
-      const u = c.user
-      return [
-        u.nom || "",
-        u.prenom || "",
-        u.telephone || "",
-        u.filiere || "",
-        c.credentials?.matricule || u.matricule || "",
-        c.credentials?.password || "",
-      ]
-    })
-
-    autoTable(doc, {
-      startY: 110,
-      head: [["Nom", "Prénom", "Téléphone", "Filière", "Matricule", "Mot de passe"]],
-      body: rows,
-      styles: { fontSize: 9, cellPadding: 6, overflow: "linebreak" },
-      headStyles: { fillColor: [16, 83, 63] },
-      alternateRowStyles: { fillColor: [245, 245, 245] },
-      margin: { left: 40, right: 40 },
-    })
-
-    doc.save(`acces-membres-import-${dateLabel}.pdf`)
-  }
-
-  if (permissions.isLoading) {
+  if (!peutLire) {
     return (
-      <DashboardLayout>
-        <div className="p-4 md:p-6 lg:p-8">
-          <div className="flex justify-center items-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-ajemiua-primary" />
-          </div>
-        </div>
-      </DashboardLayout>
+      <PageBureau surtitre="Communauté" titre="Membres">
+        <Vide icone={Lock} titre="Accès refusé" texte="Vous n'avez pas la permission de consulter les membres." />
+      </PageBureau>
     )
   }
 
-  if (!permissions.can("members:read")) {
-    return (
-      <DashboardLayout>
-        <div className="p-4 md:p-6 lg:p-8">
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-6 text-center">
-            <p className="text-amber-800 font-semibold">Accès refusé</p>
-            <p className="text-amber-700 text-sm mt-2">Vous n'avez pas les permissions pour accéder à cette page.</p>
-          </div>
-        </div>
-      </DashboardLayout>
-    )
-  }
+  const filtresActifs = !!(recherche || filiere || roleFiltre || filtre !== "tous")
 
   return (
-    <DashboardLayout>
-      <div className="p-4 md:p-6 lg:p-8">
-        <div className="mb-6 md:mb-8 flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-ajemiua-primary">Gestion des Membres</h1>
-            <p className="text-ajemiua-muted-foreground text-sm md:text-base">Gérez les membres et approuvez les inscriptions</p>
-          </div>
-
-          {permissions.can("members:create") && (
-            <div className="relative" ref={addUserMenuRef}>
-              <button
-                type="button"
-                onClick={() => setIsAddUserMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-ajemiua-primary text-white hover:opacity-90 transition-opacity"
-                aria-haspopup="menu"
-                aria-expanded={isAddUserMenuOpen}
-              >
-                Ajouter un utilisateur
-                <ChevronDown className="w-4 h-4" />
-              </button>
-
-              {isAddUserMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden z-20"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleManualAdd}
-                    className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                  >
-                    Ajout manuel
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleExcelImport}
-                    className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
-                  >
-                    Importation via un fichier Excel/CSV
-                  </button>
-                </div>
-              )}
-            </div>
+    <PageBureau
+      surtitre="Communauté"
+      titre="Membres"
+      sousTitre="Crée les comptes ici, ou valide les demandes d'adhésion. Chaque membre se connecte avec son matricule."
+      actions={
+        <>
+          <Bouton variante="discret" taille="sm" onClick={exporter} disabled={exportEnCours || !affiches.length}>
+            <Download className="size-[17px]" strokeWidth={1.9} aria-hidden="true" />
+            {exportEnCours ? "Export…" : "Exporter en PDF"}
+          </Bouton>
+          {peutCreer && (
+            <>
+              <Bouton variante="discret" taille="sm" onClick={() => setImportation(true)}>
+                <FileSpreadsheet className="size-[17px]" strokeWidth={1.9} aria-hidden="true" />
+                Importer
+              </Bouton>
+              <Bouton taille="sm" onClick={() => setCreation(true)}>
+                <Plus className="size-[17px]" strokeWidth={2} aria-hidden="true" />
+                Ajouter un membre
+              </Bouton>
+            </>
           )}
+        </>
+      }
+    >
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <Onglets
+            label="Filtrer les membres"
+            actif={vueDemandes ? "demandes" : filtre}
+            onChange={(cle: Filtre | "demandes") => {
+              setVueDemandes(cle === "demandes")
+              if (cle !== "demandes") setFiltre(cle)
+              setSelection([])
+            }}
+            onglets={[
+              { cle: "tous", label: "Tous", nombre: nombres.tous },
+              { cle: "actifs", label: "Actifs", nombre: nombres.actifs },
+              { cle: "desactives", label: "Désactivés", nombre: nombres.desactives },
+              { cle: "mdp", label: "Mot de passe à changer", nombre: nombres.mdp },
+              { cle: "demandes", label: "Demandes d'adhésion", nombre: demandes.donnees.filter((d) => d.statut === "en_attente").length },
+            ]}
+          />
+          <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center", vueDemandes && "hidden")}>
+            <Recherche
+              valeur={recherche}
+              onChange={setRecherche}
+              label="Rechercher un membre"
+              placeholder="Nom, matricule, téléphone"
+              className="sm:w-[260px]"
+            />
+            <select aria-label="Filière" className={CLASSE_FILTRE} value={filiere} onChange={(e) => setFiliere(e.target.value)}>
+              <option value="">Toutes les filières</option>
+              {filieres.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Rôle" className={CLASSE_FILTRE} value={roleFiltre} onChange={(e) => setRoleFiltre(e.target.value)}>
+              <option value="">Tous les rôles</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.type.charAt(0).toUpperCase() + r.type.slice(1)}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <Dialog open={isManualAddDialogOpen} onOpenChange={setIsManualAddDialogOpen}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Inscription</DialogTitle>
-            </DialogHeader>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault()
-
-                if (!validateManualForm()) {
-                  return
-                }
-
-                try {
-                  setIsCreatingUser(true)
-
-                  const payload: Parameters<typeof AdminService.createUser>[0] = {
-                    nom: manualUserForm.nom,
-                    prenom: manualUserForm.prenom,
-                    telephone: manualUserForm.telephone,
-                    filiere: manualUserForm.filiere,
-                    genre: manualUserForm.genre,
-                  }
-
-                  const result = await AdminService.createUser(payload)
-
-                  toast({
-                    title: "Utilisateur créé",
-                    description: `Matricule: ${result.credentials.matricule} | Mot de passe: ${result.credentials.password}`,
-                  })
-
-                  setIsManualAddDialogOpen(false)
-                  setManualUserForm({ nom: "", prenom: "", telephone: "", filiere: "", genre: "" })
-                  setManualFormErrors({})
-                  await fetchUsers()
-                } catch (err: any) {
-                  toast({
-                    title: "Inscription échouée",
-                    description: err.message || "Erreur lors de la création de l'utilisateur",
-                    className: "border border-amber-200 bg-amber-50 text-amber-950",
-                  })
-                } finally {
-                  setIsCreatingUser(false)
-                }
-              }}
-              className="space-y-4"
-            >
-              {Object.keys(manualFormErrors).length > 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                  Veuillez corriger les champs en rouge.
-                </div>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="nom">Nom *</Label>
-                  <Input
-                    id="nom"
-                    value={manualUserForm.nom}
-                    onChange={(e) => setManualUserForm((p) => ({ ...p, nom: e.target.value }))}
-                    placeholder="Nom"
-                  />
-                  {manualFormErrors.nom && <p className="text-sm text-amber-700">{manualFormErrors.nom}</p>}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="prenom">Prénom *</Label>
-                  <Input
-                    id="prenom"
-                    value={manualUserForm.prenom}
-                    onChange={(e) => setManualUserForm((p) => ({ ...p, prenom: e.target.value }))}
-                    placeholder="Prénom"
-                  />
-                  {manualFormErrors.prenom && <p className="text-sm text-amber-700">{manualFormErrors.prenom}</p>}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="telephone">Téléphone *</Label>
-                  <Input
-                    id="telephone"
-                    value={manualUserForm.telephone}
-                    onChange={(e) => setManualUserForm((p) => ({ ...p, telephone: e.target.value }))}
-                    placeholder="Téléphone"
-                  />
-                  {manualFormErrors.telephone && <p className="text-sm text-amber-700">{manualFormErrors.telephone}</p>}
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Genre *</Label>
-                  <div className="flex items-center gap-6 pt-1">
-                    <label className="flex items-center gap-2 text-sm text-gray-700">
-                      <input
-                        type="radio"
-                        name="genre"
-                        value="M"
-                        checked={manualUserForm.genre === "M"}
-                        onChange={() => setManualUserForm((p) => ({ ...p, genre: "M" }))}
-                        className="h-4 w-4"
-                      />
-                      M
-                    </label>
-                    <label className="flex items-center gap-2 text-sm text-gray-700">
-                      <input
-                        type="radio"
-                        name="genre"
-                        value="F"
-                        checked={manualUserForm.genre === "F"}
-                        onChange={() => setManualUserForm((p) => ({ ...p, genre: "F" }))}
-                        className="h-4 w-4"
-                      />
-                      F
-                    </label>
-                  </div>
-                  {manualFormErrors.genre && <p className="text-sm text-amber-700">{manualFormErrors.genre}</p>}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="filiere">Filière *</Label>
-                <Input
-                  id="filiere"
-                  value={manualUserForm.filiere}
-                  onChange={(e) => setManualUserForm((p) => ({ ...p, filiere: e.target.value }))}
-                  placeholder="Filière"
-                />
-                {manualFormErrors.filiere && <p className="text-sm text-amber-700">{manualFormErrors.filiere}</p>}
-              </div>
-
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setIsManualAddDialogOpen(false)
-                    setManualUserForm({ nom: "", prenom: "", telephone: "", filiere: "", genre: "" })
-                    setManualFormErrors({})
-                  }}
-                  disabled={isCreatingUser}
-                >
-                  Annuler
-                </Button>
-                <Button type="submit" disabled={isCreatingUser}>
-                  {isCreatingUser ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Enregistrement...
-                    </>
-                  ) : (
-                    "Enregistrer"
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-
-        <Dialog
-          open={isEditDialogOpen}
-          onOpenChange={(open) => {
-            setIsEditDialogOpen(open)
-            if (!open) {
-              setEditUser(null)
-              setEditFormErrors({})
-            }
-          }}
-        >
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Modifier un membre</DialogTitle>
-            </DialogHeader>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!validateEditForm()) return
-                void handleUpdateUser()
-              }}
-              className="space-y-4"
-            >
-              {Object.keys(editFormErrors).length > 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                  Veuillez corriger les champs en rouge.
-                </div>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="edit_matricule">Matricule</Label>
-                  <Input id="edit_matricule" value={editUserForm.matricule} disabled />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit_role">Rôle *</Label>
+        {selection.length > 0 && (
+          <div
+            role="region"
+            aria-label="Actions sur la sélection"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-vert-nuit px-5 py-3 text-sm font-semibold text-white"
+          >
+            <span>
+              {selection.length} membre{selection.length > 1 ? "s" : ""} sélectionné{selection.length > 1 ? "s" : ""}
+            </span>
+            <span className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={actionGroupee}
+                onClick={() => reinitialiserGroupe(choisis)}
+                className="min-h-10 rounded-full bg-white/10 px-4 font-bold hover:bg-white/20 disabled:opacity-60"
+              >
+                Réinitialiser le mot de passe
+              </button>
+              {peutGererRoles && roles.length > 0 && (
+                <label className="relative inline-flex">
+                  <span className="sr-only">Changer le rôle des membres sélectionnés</span>
                   <select
-                    id="edit_role"
-                    value={editUserForm.roleId}
-                    onChange={(e) => setEditUserForm((p) => ({ ...p, roleId: e.target.value }))}
-                    className="w-full h-10 px-3 rounded-md border border-input bg-background text-sm"
-                    disabled={isUpdatingUser || editUserForm.matricule === "ADMIN001"}
+                    value=""
+                    disabled={actionGroupee}
+                    onChange={(e) => e.target.value && changerRoleGroupe(choisis, Number(e.target.value))}
+                    className="min-h-10 cursor-pointer appearance-none rounded-full bg-white/10 px-4 font-bold text-white hover:bg-white/20 disabled:opacity-60 [&>option]:text-encre"
                   >
-                    <option value="">Aucun</option>
+                    <option value="">Changer le rôle…</option>
                     {roles.map((r) => (
-                      <option key={r.id} value={String(r.id)}>
-                        {r.type}
+                      <option key={r.id} value={r.id}>
+                        {libelleRole(r.type)}
                       </option>
                     ))}
                   </select>
-                  {editFormErrors.roleId && <p className="text-sm text-amber-700">{editFormErrors.roleId}</p>}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="edit_nom">Nom *</Label>
-                  <Input
-                    id="edit_nom"
-                    value={editUserForm.nom}
-                    onChange={(e) => setEditUserForm((p) => ({ ...p, nom: e.target.value }))}
-                    placeholder="Nom"
-                    disabled={isUpdatingUser}
-                  />
-                  {editFormErrors.nom && <p className="text-sm text-amber-700">{editFormErrors.nom}</p>}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit_prenom">Prénom *</Label>
-                  <Input
-                    id="edit_prenom"
-                    value={editUserForm.prenom}
-                    onChange={(e) => setEditUserForm((p) => ({ ...p, prenom: e.target.value }))}
-                    placeholder="Prénom"
-                    disabled={isUpdatingUser}
-                  />
-                  {editFormErrors.prenom && <p className="text-sm text-amber-700">{editFormErrors.prenom}</p>}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="edit_telephone">Téléphone *</Label>
-                  <Input
-                    id="edit_telephone"
-                    value={editUserForm.telephone}
-                    onChange={(e) => setEditUserForm((p) => ({ ...p, telephone: e.target.value }))}
-                    placeholder="Téléphone"
-                    disabled={isUpdatingUser}
-                  />
-                  {editFormErrors.telephone && <p className="text-sm text-amber-700">{editFormErrors.telephone}</p>}
-                </div>
-                <div className="space-y-2">
-                  <Label>Genre *</Label>
-                  <div className="flex items-center gap-6 pt-1">
-                    <label className="flex items-center gap-2 text-sm text-gray-700">
-                      <input
-                        type="radio"
-                        name="edit_genre"
-                        value="M"
-                        checked={editUserForm.genre === "M"}
-                        onChange={() => setEditUserForm((p) => ({ ...p, genre: "M" }))}
-                        className="h-4 w-4"
-                        disabled={isUpdatingUser}
-                      />
-                      M
-                    </label>
-                    <label className="flex items-center gap-2 text-sm text-gray-700">
-                      <input
-                        type="radio"
-                        name="edit_genre"
-                        value="F"
-                        checked={editUserForm.genre === "F"}
-                        onChange={() => setEditUserForm((p) => ({ ...p, genre: "F" }))}
-                        className="h-4 w-4"
-                        disabled={isUpdatingUser}
-                      />
-                      F
-                    </label>
-                  </div>
-                  {editFormErrors.genre && <p className="text-sm text-amber-700">{editFormErrors.genre}</p>}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="edit_filiere">Filière *</Label>
-                <Input
-                  id="edit_filiere"
-                  value={editUserForm.filiere}
-                  onChange={(e) => setEditUserForm((p) => ({ ...p, filiere: e.target.value }))}
-                  placeholder="Filière"
-                  disabled={isUpdatingUser}
-                />
-                {editFormErrors.filiere && <p className="text-sm text-amber-700">{editFormErrors.filiere}</p>}
-              </div>
-
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setIsEditDialogOpen(false)
-                    setEditUser(null)
-                  }}
-                  disabled={isUpdatingUser}
-                >
-                  Annuler
-                </Button>
-                <Button type="submit" disabled={isUpdatingUser}>
-                  {isUpdatingUser ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Enregistrement...
-                    </>
-                  ) : (
-                    "Enregistrer"
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-
-        <Dialog open={isExcelImportDialogOpen} onOpenChange={setIsExcelImportDialogOpen}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Importation via un fichier Excel/CSV</DialogTitle>
-            </DialogHeader>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault()
-
-                if (!excelFile) {
-                  toast({
-                    title: "Fichier requis",
-                    description: "Veuillez sélectionner un fichier Excel (.xls/.xlsx) ou CSV (.csv).",
-                    className: "border border-amber-200 bg-amber-50 text-amber-950",
-                  })
-                  return
-                }
-
-                try {
-                  setIsImportingExcel(true)
-
-                  const result = await AdminService.importUsers(excelFile)
-
-                  toast({
-                    title: "Import terminé",
-                    description: `${result.created_count} utilisateur(s) créé(s)${result.error_count ? ` | ${result.error_count} erreur(s)` : ''}`,
-                  })
-
-                  if (result.error_count) {
-                    const firstErrors = result.errors
-                      .slice(0, 3)
-                      .map((e) => `Ligne ${e.row}: ${e.detail}`)
-                      .join(' | ')
-
-                    toast({
-                      title: "Certaines lignes n'ont pas été importées",
-                      description: firstErrors || "Des erreurs ont été détectées.",
-                      className: "border border-amber-200 bg-amber-50 text-amber-950",
-                    })
-                  }
-
-                  try {
-                    if (result.created?.length) {
-                      downloadImportPdf(result.created)
-                    }
-                  } catch (pdfErr: any) {
-                    toast({
-                      title: "PDF non généré",
-                      description: pdfErr?.message || "Impossible de générer le PDF après l'import.",
-                      className: "border border-amber-200 bg-amber-50 text-amber-950",
-                    })
-                  }
-
-                  setIsExcelImportDialogOpen(false)
-                  setExcelFile(null)
-                  await fetchUsers()
-                } catch (err: any) {
-                  toast({
-                    title: "Importation échouée",
-                    description: err.message || "Erreur lors de l'importation",
-                    className: "border border-amber-200 bg-amber-50 text-amber-950",
-                  })
-                } finally {
-                  setIsImportingExcel(false)
-                }
-              }}
-              className="space-y-4"
-            >
-          <div className="space-y-2">
-            <Label htmlFor="excel_file">Fichier Excel</Label>
-            <Input
-              id="excel_file"
-              type="file"
-              accept=".xls,.xlsx,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onChange={(e) => {
-                const file = e.target.files?.[0] || null
-                setExcelFile(file)
-              }}
-              disabled={isImportingExcel}
-            />
-          </div>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setIsExcelImportDialogOpen(false)
-                setExcelFile(null)
-              }}
-              disabled={isImportingExcel}
-            >
-              Annuler
-            </Button>
-            <Button type="submit" disabled={isImportingExcel}>
-              {isImportingExcel ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Importation...
-                </>
-              ) : (
-                "Importer"
+                </label>
               )}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-
-        {/* Search */}
-        <div className="mb-6 relative">
-          <Search className="absolute left-3 top-3 w-5 h-5 text-ajemiua-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Rechercher par nom, matricule, téléphone ou rôle..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-ajemiua-primary"
-          />
-        </div>
-
-        {!isLoading && !error && (
-          <div className="mb-6 flex flex-wrap gap-2">
-            <Badge variant="secondary">Total: {filteredUsers.length}</Badge>
-            {roleStatsEntries.map(([label, count]) => (
-              <Badge key={label} variant="outline" className="capitalize">
-                {label}: {count}
-              </Badge>
-            ))}
+              {choisis.some((u) => u.is_member) && (
+                <button
+                  type="button"
+                  disabled={actionGroupee}
+                  onClick={() => basculer(choisis, false)}
+                  className="min-h-10 rounded-full bg-white/10 px-4 font-bold hover:bg-white/20 disabled:opacity-60"
+                >
+                  Désactiver
+                </button>
+              )}
+              {choisis.some((u) => !u.is_member) && (
+                <button
+                  type="button"
+                  disabled={actionGroupee}
+                  onClick={() => basculer(choisis, true)}
+                  className="min-h-10 rounded-full bg-white/10 px-4 font-bold hover:bg-white/20 disabled:opacity-60"
+                >
+                  Réactiver
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelection([])}
+                className="min-h-10 rounded-full px-4 font-bold text-white/80 hover:text-white"
+              >
+                Annuler
+              </button>
+            </span>
           </div>
         )}
 
-        {/* Loading */}
-        {isLoading && (
-          <div className="flex justify-center items-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-ajemiua-primary" />
-          </div>
-        )}
-
-        {/* Error */}
-        {error && !isLoading && (
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-center">
-            <p className="text-amber-800">{error}</p>
-          </div>
-        )}
-
-        {/* Users Table */}
-        {!isLoading && !error && (
-          <div className="bg-white rounded-lg shadow overflow-hidden overflow-x-auto">
-            <table className="w-full min-w-[640px]">
-              <thead className="bg-ajemiua-muted border-b border-gray-200">
-                <tr>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Matricule</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Nom</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Rôles</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Filière</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Genre</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Téléphone</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Date d'inscription</th>
-                  <th className="px-4 md:px-6 py-3 text-left text-xs md:text-sm font-semibold text-ajemiua-primary">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {filteredUsers.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-6 py-8 text-center text-gray-500">
-                      Aucun utilisateur trouvé
-                    </td>
-                  </tr>
-                ) : (
-                  filteredUsers.map((userItem) => (
-                    <tr key={userItem.id} className="hover:bg-gray-50">
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm font-medium text-gray-900">{userItem.matricule}</td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-900">
-                        {userItem.prenom} {userItem.nom}
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">
-                        {(() => {
-                          const labels = getRoleLabels(userItem)
-                          if (labels.length === 0) return "-"
-                          return (
-                            <div className="flex flex-wrap gap-1">
-                              {labels.map((label) => (
-                                <Badge key={label} variant="outline" className="capitalize">
-                                  {label}
-                                </Badge>
-                              ))}
-                            </div>
-                          )
-                        })()}
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">{userItem.filiere || "-"}</td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">{userItem.genre || "-"}</td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">{userItem.telephone}</td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm text-gray-600">
-                        {new Date(userItem.date_joined).toLocaleDateString("fr-FR")}
-                      </td>
-                      <td className="px-4 md:px-6 py-4 text-xs md:text-sm">
-                        <div className="flex items-center gap-2">
-                          {permissions.can("members:update") && (
-                            <Button type="button" variant="outline" size="sm" onClick={() => openEdit(userItem)}>
-                              <Pencil className="w-4 h-4 mr-2" />
-                              Modifier
-                            </Button>
-                          )}
-                          {permissions.can("members:delete") && (
-                            <button
-                              onClick={() => setDeleteTargetId(userItem.id)}
-                              className="px-3 py-1.5 rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors"
-                            >
-                              Supprimer
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+        {vueDemandes ? (
+          <DemandesAdhesion etat={demandes} peutTraiter={peutCreer} onMembreCree={membres.recharger} />
+        ) : membres.erreur ? (
+          <MessageErreur onReessayer={membres.recharger}>{membres.erreur}</MessageErreur>
+        ) : membres.chargement ? (
+          <Squelette lignes={6} />
+        ) : (
+          <>
+            <Tableau
+              colonnes={colonnes}
+              lignes={visibles}
+              cle={(u) => u.id}
+              largeurMin={peutModifier ? 900 : 860}
+              vide={
+                <Vide
+                  icone={Users}
+                  titre={filtresActifs ? "Aucun membre ne correspond" : "Aucun membre pour le moment"}
+                  texte={
+                    filtresActifs
+                      ? "Modifiez la recherche ou les filtres."
+                      : "Créez un premier compte ou importez une liste Excel."
+                  }
+                  action={
+                    filtresActifs ? (
+                      <Bouton
+                        variante="discret"
+                        taille="sm"
+                        onClick={() => {
+                          setRecherche("")
+                          setFiliere("")
+                          setRoleFiltre("")
+                          setFiltre("tous")
+                        }}
+                      >
+                        Effacer les filtres
+                      </Bouton>
+                    ) : peutCreer ? (
+                      <Bouton taille="sm" onClick={() => setCreation(true)}>
+                        Ajouter un membre
+                      </Bouton>
+                    ) : undefined
+                  }
+                />
+              }
+            />
+            {affiches.length > 0 && (
+              <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3 text-sm text-gris">
+                <span aria-live="polite">
+                  {(pageCourante - 1) * PAR_PAGE + 1} à {Math.min(pageCourante * PAR_PAGE, affiches.length)} sur{" "}
+                  {affiches.length} membre{affiches.length > 1 ? "s" : ""}
+                </span>
+                {pages > 1 && (
+                  <span className="flex items-center gap-2">
+                    <BoutonIcone
+                      icone={ChevronLeft}
+                      label="Page précédente"
+                      disabled={pageCourante === 1}
+                      onClick={() => setPage(pageCourante - 1)}
+                    />
+                    <span className="min-w-[90px] text-center font-semibold text-encre">
+                      Page {pageCourante} / {pages}
+                    </span>
+                    <BoutonIcone
+                      icone={ChevronRight}
+                      label="Page suivante"
+                      disabled={pageCourante === pages}
+                      onClick={() => setPage(pageCourante + 1)}
+                    />
+                  </span>
                 )}
-              </tbody>
-            </table>
-          </div>
+              </nav>
+            )}
+          </>
         )}
+      </div>
 
-        <ConfirmDialog
-          open={deleteTargetId !== null}
-          onOpenChange={(open) => {
-            if (!open) setDeleteTargetId(null)
+      {peutCreer && (
+        <>
+          <PanneauCreation
+            ouvert={creation}
+            onOuvertChange={setCreation}
+            filieres={filieres}
+            roles={peutGererRoles ? roles : []}
+            onCree={(m) => membres.setDonnees((liste) => [m, ...liste.filter((u) => u.id !== m.id)])}
+          />
+          <PanneauImport ouvert={importation} onOuvertChange={setImportation} onImporte={membres.recharger} />
+        </>
+      )}
+
+      {peutModifier && (
+        <PanneauModification
+          membre={enEdition}
+          onFermer={() => setEnEdition(null)}
+          filieres={filieres}
+          roles={roles}
+          peutGererRoles={peutGererRoles}
+          idConnecte={user?.id}
+          onEnregistre={(m) => {
+            remplacer(m)
+            setEnEdition(null)
+            toast({ title: "Membre modifié", description: "Les informations ont été enregistrées." })
           }}
-          title="Supprimer"
-          description="Voulez-vous vraiment supprimer cet utilisateur ?"
-          cancelText="Annuler"
-          confirmText="Supprimer"
-          confirmVariant="default"
-          confirmClassName="bg-ajemiua-primary hover:bg-ajemiua-accent"
-          isLoading={isDeleting}
-          onConfirm={() => {
-            if (deleteTargetId === null) return
-            return handleDelete(deleteTargetId)
+          onPhotoChangee={remplacer}
+          onReinitialiser={(m) => {
+            setEnEdition(null)
+            setAReinitialiser(m)
           }}
         />
-      </div>
-    </DashboardLayout>
+      )}
+
+      {peutModifier && (
+        <ReinitialisationMotDePasse membre={aReinitialiser} onFermer={() => setAReinitialiser(null)} onReinitialise={remplacer} />
+      )}
+
+      <ConfirmDialog
+        open={aSupprimer !== null}
+        onOpenChange={(v) => !v && !suppression && setASupprimer(null)}
+        title="Supprimer ce membre ?"
+        description={
+          aSupprimer
+            ? `Le compte de ${nomComplet(aSupprimer)} (${aSupprimer.matricule}) sera supprimé définitivement. Ses publications restent en ligne.`
+            : undefined
+        }
+        cancelText="Annuler"
+        confirmText="Supprimer"
+        confirmVariant="destructive"
+        isLoading={suppression}
+        onConfirm={supprimer}
+      />
+    </PageBureau>
+  )
+}
+
+export default function PageMembresRoute() {
+  return (
+    <Suspense fallback={<Squelette lignes={6} className="px-5 pt-8 sm:px-10" />}>
+      <PageMembres />
+    </Suspense>
   )
 }

@@ -1,0 +1,49 @@
+# Configuration de l'API AJEMIUA. Les "${VAR}" sont remplacés par les variables d'environnement (.env).
+# Valeur vide = valeur par défaut du code (voir src/config/app-config.ts).
+app:
+  name: "ajemiua-api"
+  version: "2.0.0"
+  env: "default"
+  port: "${PORT}"
+  # URL publique de l'API : liens des fichiers stockés en local (/media/...)
+  publicUrl: "${PUBLIC_BASE_URL}"
+  # URL du site (liens des notifications push)
+  siteUrl: "${FRONTEND_BASE_URL}"
+  # Fuseau des dates/heures envoyées sans fuseau par le front
+  timezone: "${APP_TIMEZONE}"
+
+jwt:
+  secret: "${JWT_SECRET}"
+  accessTtlMinutes: "${JWT_ACCESS_TTL_MINUTES}"
+  refreshTtlDays: "${JWT_REFRESH_TTL_DAYS}"
+
+database:
+  url: "${DATABASE_URL}"
+
+logging:
+  level: "log"
+
+comptes:
+  # Mot de passe provisoire des membres créés par le bureau (changement obligatoire à la 1re connexion)
+  motDePasseParDefaut: "${DEFAULT_MEMBER_PASSWORD}"
+  # Coût du hachage bcrypt des mots de passe
+  coutBcrypt: "${BCRYPT_ROUNDS}"
+
+stockage:
+  # Images et vidéos sur Cloudinary ; documents dans `dossier` (servi sur /media/).
+  # Sans Cloudinary, tout va dans `dossier`.
+  dossier: "${UPLOAD_DIR}"
+  cloudinary:
+    cloudName: "${CLOUDINARY_CLOUD_NAME}"
+    apiKey: "${CLOUDINARY_API_KEY}"
+    apiSecret: "${CLOUDINARY_API_SECRET}"
+
+push:
+  serviceAccountJson: "${FIREBASE_SERVICE_ACCOUNT_JSON}"
+  serviceAccountFile: "${FIREBASE_SERVICE_ACCOUNT_FILE}"
+  # Clé facultative exigée (en-tête X-Push-Key) pour enregistrer un appareil
+  publicKey: "${PUSH_PUBLIC_KEY}"
+
+swagger:
+  # true / false. Vide = activé hors production.
+  enabled: "${SWAGGER}"

@@ -1,4 +1,4 @@
-import { getApiUrl, API_ENDPOINTS, getPushPublicKey } from "@/configs/config"
+import { api } from "@/lib/api"
 import { getFirebaseMessaging } from "@/lib/push/firebase"
 import { getToken, onMessage } from "firebase/messaging"
 
@@ -126,35 +126,13 @@ export async function enablePushNotifications(): Promise<EnablePushResult> {
     throw new Error("Impossible de récupérer le token FCM")
   }
 
-  const pushKey = getPushPublicKey()
-
-  const registerResp = await fetch(getApiUrl(API_ENDPOINTS.PUSH_REGISTER_TOKEN), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(pushKey ? { "X-Push-Key": pushKey } : {}),
-    },
-    body: JSON.stringify({ token }),
-  })
-
-  if (!registerResp.ok) {
-    const err = await registerResp.json().catch(() => ({ detail: "Erreur" }))
-    throw new Error(err.detail || err.message || "Erreur lors de l'enregistrement du token")
-  }
+  await api.push.enregistrerAppareil(token)
 
   return { token }
 }
 
 export async function disablePushNotifications(token: string): Promise<void> {
-  const pushKey = getPushPublicKey()
-  await fetch(getApiUrl(API_ENDPOINTS.PUSH_UNREGISTER_TOKEN), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(pushKey ? { "X-Push-Key": pushKey } : {}),
-    },
-    body: JSON.stringify({ token }),
-  })
+  await api.push.retirerAppareil(token).catch(() => undefined)
 }
 
 export async function initForegroundMessageListener(onData: (payload: unknown) => void): Promise<() => void> {
