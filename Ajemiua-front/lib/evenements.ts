@@ -27,13 +27,26 @@ export const resumeEvenement = (e: Evenement): string =>
   [e.date_debut ? heure(e.date_debut) : "", e.lieu_nom].filter(Boolean).join(" · ")
 
 /** Pourquoi on ne peut pas s'inscrire (null = inscription possible) */
-export function inscriptionImpossible(e: Evenement): "complet" | "fermee" | null {
+export function inscriptionImpossible(e: Evenement): "libre" | "bientot" | "complet" | "fermee" | null {
+  if (e.mode_inscription === "libre") return "libre"
   if (e.inscriptions_ouvertes === false) return "fermee"
+  if (e.ouverture_inscriptions && new Date(e.ouverture_inscriptions).getTime() > Date.now()) return "bientot"
   if (e.places_restantes === 0) return "complet"
   return null
 }
 
-export const LIBELLE_INSCRIPTION_IMPOSSIBLE = { complet: "Complet", fermee: "Inscriptions fermées" } as const
+export const LIBELLE_INSCRIPTION_IMPOSSIBLE = {
+  libre: "Entrée libre",
+  bientot: "Bientôt",
+  complet: "Complet",
+  fermee: "Inscriptions fermées",
+} as const
+
+/** « Inscriptions le 12 janvier à 10:00 » (pour l'état « Bientôt ») */
+export const ouvertureInscriptions = (e: Evenement): string | null =>
+  e.ouverture_inscriptions
+    ? `Inscriptions le ${new Intl.DateTimeFormat("fr-FR", { timeZone: e.timezone || "Africa/Abidjan", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(e.ouverture_inscriptions))}`
+    : null
 
 /** « 12 places restantes » (rien si le nombre de places n'est pas limité) */
 export const placesRestantes = (e: Evenement): string | null =>

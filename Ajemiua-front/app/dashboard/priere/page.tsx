@@ -4,6 +4,7 @@ import { Clock, Globe } from "lucide-react"
 import { PageBureau } from "@/components/back-office/coque-bureau"
 import { CarteEspaces } from "@/components/back-office/priere/carte-espaces"
 import { CarteHoraires } from "@/components/back-office/priere/carte-horaires"
+import { SignalementsEspaces } from "@/components/back-office/priere/signalements"
 import { LienBouton, Vide } from "@/components/back-office/ui"
 import { usePermissions } from "@/hooks/use-permissions"
 
@@ -16,7 +17,7 @@ export default function PagePriere() {
     <PageBureau
       surtitre="Prière"
       titre="Horaires et espaces de prière"
-      sousTitre="La grille active la plus récente s'affiche sur le site et règle l'adhan joué dans le navigateur des membres qui l'ont activé."
+      sousTitre="L'adhan est joué sur les téléphones des membres qui l'ont activé. La grille active la plus récente s'affiche sur le site."
       actions={
         <LienBouton href="/prayer-spaces" variante="discret" taille="sm">
           <Globe className="size-[17px]" strokeWidth={1.9} aria-hidden="true" />
@@ -24,6 +25,7 @@ export default function PagePriere() {
         </LienBouton>
       }
     >
+      {espaces && <SignalementsEspaces />}
       {horaires || espaces ? (
         <div className="flex flex-wrap items-start gap-5">
           {horaires && <CarteHoraires />}

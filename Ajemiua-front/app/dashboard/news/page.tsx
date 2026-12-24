@@ -37,13 +37,14 @@ import { formater, jourISO } from "@/lib/dates"
 import type { Actualite } from "@/types"
 
 const TITRE_MAX = 30
-const PORTEES = ["Local", "National", "International"]
+const CATEGORIES = ["Annonce", "Solidarité", "Pratique", "Vie associative"]
 const DUREES = [
   { valeur: "jamais", label: "Toujours" },
-  { valeur: "24h", label: "24 heures" },
-  { valeur: "7 jours", label: "7 jours" },
-  { valeur: "14 jours", label: "14 jours" },
+  { valeur: "7 jours", label: "1 semaine" },
+  { valeur: "1 mois", label: "1 mois" },
 ]
+/** Durées d'avant (24 heures, 14 jours) : gardées pour les actualités qui les utilisent encore */
+const ANCIENNES_DUREES: Record<string, string> = { "24h": "24 heures", "14 jours": "14 jours" }
 type Piece = "aucune" | "pdf" | "lien"
 type Onglet = "enLigne" | "programme" | "brouillon" | "archive"
 
@@ -66,7 +67,7 @@ const vierge = (): Formulaire => ({
   titre: "",
   contenu: "",
   date: jourISO(new Date()),
-  type: "Local",
+  type: "Annonce",
   duree: "jamais",
   piece: "aucune",
   lien: "",
@@ -79,7 +80,7 @@ const depuis = (a: Actualite): Formulaire => ({
   titre: a.titre ?? "",
   contenu: a.contenu ?? "",
   date: a.date?.slice(0, 10) ?? "",
-  type: a.type || "Local",
+  type: a.type || "Annonce",
   duree: a.duree || "jamais",
   piece: a.type_resource ?? "aucune",
   lien: a.lien_resource ?? "",
@@ -135,7 +136,14 @@ function EditeurActualite({
     setF((p) => ({ ...p, [cleChamp]: valeur }))
     setErreurs((p) => ({ ...p, [cleChamp]: undefined }))
   }
-  const portees = PORTEES.includes(f.type) ? PORTEES : [...PORTEES, f.type]
+  const categories = !f.type || CATEGORIES.includes(f.type) ? CATEGORIES : [...CATEGORIES, f.type]
+  const durees = ANCIENNES_DUREES[f.duree] ? [...DUREES, { valeur: f.duree, label: ANCIENNES_DUREES[f.duree] }] : DUREES
+  const enLigne = !!actualite && !estBrouillon(actualite) && !actualite.archived && !estProgramme(actualite)
+  const renvoyerNotification = async () => {
+    if (!actualite) return
+    const r = await executer(() => api.actualites.notifier(actualite.id), "Notification envoyée aux membres")
+    if (r.ok) onEnregistree(r.valeur)
+  }
 
   const valider = () => {
     const e: typeof erreurs = {}
@@ -301,10 +309,10 @@ function EditeurActualite({
       </Champ>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3.5">
-        <Champ label="Portée" requis>
+        <Champ label="Catégorie" requis>
           {(id) => (
             <select id={id} className={CLASSE_SAISIE} value={f.type} onChange={(e) => maj("type", e.target.value)}>
-              {portees.map((p) => (
+              {categories.map((p) => (
                 <option key={p}>{p}</option>
               ))}
             </select>
@@ -316,7 +324,7 @@ function EditeurActualite({
         <Champ label="Rester affichée">
           {(id) => (
             <select id={id} className={CLASSE_SAISIE} value={f.duree} onChange={(e) => maj("duree", e.target.value)}>
-              {DUREES.map((d) => (
+              {durees.map((d) => (
                 <option key={d.valeur} value={d.valeur}>
                   {d.label}
                 </option>
@@ -407,6 +415,22 @@ function EditeurActualite({
           />
         </div>
       )}
+
+      {enLigne && modifiable && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF2EF] pt-4">
+          <span className="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
+            <span className="text-sm font-bold text-encre">Envoyer une notification aux membres</span>
+            <span className="text-[13px] text-gris">
+              {actualite?.notifiee_le
+                ? `Déjà envoyée le ${formater(actualite.notifiee_le, { day: "numeric", month: "short" })} : un nouvel envoi est possible.`
+                : "Les membres qui ont activé les notifications la recevront sur leur téléphone."}
+            </span>
+          </span>
+          <Bouton variante="discret" taille="sm" onClick={renvoyerNotification} disabled={enCours}>
+            {actualite?.notifiee_le ? "Renvoyer" : "Envoyer"}
+          </Bouton>
+        </div>
+      )}
     </CarteEditeur>
   )
 }
@@ -477,7 +501,7 @@ export default function PageActualites() {
             actif={onglet}
             onChange={setOnglet}
             onglets={[
-              { cle: "enLigne", label: "En ligne", nombre: enLigne.length },
+              { cle: "enLigne", label: "Publiées", nombre: enLigne.length },
               ...(programmees.length || onglet === "programme"
                 ? [{ cle: "programme" as const, label: "Programmées", nombre: programmees.length }]
                 : []),

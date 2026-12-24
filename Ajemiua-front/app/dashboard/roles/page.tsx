@@ -194,7 +194,10 @@ export default function PageRoles() {
         <Carte className="overflow-hidden">
           <div className="flex flex-col gap-4 px-5 pb-5 pt-6 sm:px-[26px]">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <h2 className="font-serif text-[28px] font-medium leading-tight text-encre">{nomRole(role.type)}</h2>
+              <span className="flex min-w-0 flex-col gap-1">
+                <h2 className="font-serif text-[28px] font-medium leading-tight text-encre">{nomRole(role.type)}</h2>
+                {role.description && <span className="text-sm text-gris">{role.description}</span>}
+              </span>
               {admin ? (
                 <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-gris">
                   <Lock className="size-4" strokeWidth={1.9} aria-hidden="true" />
@@ -208,7 +211,7 @@ export default function PageRoles() {
                       onClick={() => setPanneau("renommer")}
                       className="min-h-10 rounded-full px-3 text-[13px] font-semibold text-gris hover:text-vert"
                     >
-                      Renommer
+                      Modifier
                     </button>
                   )}
                   {peutSupprimer && (

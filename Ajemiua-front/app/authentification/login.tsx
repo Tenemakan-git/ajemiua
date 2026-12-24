@@ -28,6 +28,7 @@ export default function LoginPage() {
   const reglages = useParametresPublics()
   const [matricule, setMatricule] = useState("")
   const [motDePasse, setMotDePasse] = useState("")
+  const [rester, setRester] = useState(true)
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
 
@@ -51,7 +52,7 @@ export default function LoginPage() {
     setEnvoi(true)
     try {
       // La redirection (mot de passe à changer, espace bureau ou Mon espace) est faite par le contexte
-      await login({ matricule: matricule.trim(), password: motDePasse })
+      await login({ matricule: matricule.trim(), password: motDePasse }, rester)
     } catch (err) {
       setErreur(messageErreur(err))
       setEnvoi(false)
@@ -111,6 +112,17 @@ export default function LoginPage() {
               aria-invalid={Boolean(erreur)}
             />
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-texte">
+            <input
+              type="checkbox"
+              checked={rester}
+              onChange={(e) => setRester(e.target.checked)}
+              disabled={envoi}
+              className="size-[18px] flex-none accent-[#0B4A31]"
+            />
+            Rester connecté sur cet appareil
+          </label>
 
           <Bouton type="submit" variante="vert" taille="md" disabled={envoi} className="w-full text-base">
             {envoi ? "Connexion…" : "Se connecter"}

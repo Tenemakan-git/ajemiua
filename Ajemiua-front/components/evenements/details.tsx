@@ -1,6 +1,6 @@
 "use client"
 
-import { CalendarPlus, Check, Clock, FileText, Link2, MapPin, Share2, Users, X } from "lucide-react"
+import { CalendarPlus, Check, Clock, FileText, Link2, MapPin, Mic, Share2, Users, X } from "lucide-react"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Bouton, Photo } from "@/components/site/elements"
 import { dateLongue } from "@/lib/dates"
@@ -70,6 +70,12 @@ export function Details({
                     ) : (
                       [e.lieu_nom, e.lieu_adresse].filter(Boolean).join(", ")
                     )}
+                  </li>
+                )}
+                {e.intervenant && (
+                  <li className="inline-flex items-center gap-2.5">
+                    <Mic className="size-4 text-bleu-fonce" aria-hidden="true" />
+                    {e.intervenant}
                   </li>
                 )}
                 {inscrits > 0 && (

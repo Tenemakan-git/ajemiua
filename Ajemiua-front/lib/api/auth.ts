@@ -29,9 +29,10 @@ function versUtilisateur(r: AuthResponse): User {
 
 export const auth = {
   /** Connexion par matricule : enregistre la session et renvoie l'utilisateur */
-  async connexion(identifiants: LoginCredentials): Promise<User> {
+  async connexion(identifiants: LoginCredentials, rester = true): Promise<User> {
     const r = await http.post<AuthResponse>("/login/", identifiants, { auth: "non", messageParDefaut: "Identifiants incorrects." })
     if (!r.tokens) throw new Error("Réponse de connexion inattendue.")
+    jetons.memoriser(rester)
     jetons.enregistrer(r.tokens.access, r.tokens.refresh)
     const user = versUtilisateur(r)
     utilisateurStocke.ecrire(user)

@@ -204,3 +204,23 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Impression de la carte de membre (« Télécharger la carte ») : seule la carte, en couleurs */
+@media print {
+  body:has([data-impression="carte"]) * {
+    visibility: hidden;
+  }
+  body:has([data-impression="carte"]) [data-impression="carte"],
+  body:has([data-impression="carte"]) [data-impression="carte"] * {
+    visibility: visible;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  [data-impression="carte"] {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 85.6mm !important;
+    max-width: none !important;
+  }
+}

@@ -3,8 +3,9 @@
 import { api } from "@/lib/api"
 import { useMemo, useState } from "react"
 import { MapPin } from "lucide-react"
-import { LienBouton, Message, NoteExemple, Pastille, Photo, Surtitre, Titre, urlMedia } from "@/components/site/elements"
+import { Bouton, Message, NoteExemple, Pastille, Photo, Surtitre, Titre, urlMedia } from "@/components/site/elements"
 import { useDonnees } from "@/hooks/use-donnees"
+import { SignalerEspace } from "./signaler-espace"
 import { ESPACES_EXEMPLE } from "@/lib/exemples"
 import { cn } from "@/lib/utils"
 import type { PrayerSpace } from "@/types"
@@ -95,15 +96,17 @@ function CarteEspace({ espace, principal }: { espace: PrayerSpace; principal?: b
 }
 
 function Signaler() {
+  const [ouvert, setOuvert] = useState(false)
   return (
     <div className="flex min-w-0 flex-[1_1_min(100%,340px)] flex-col justify-center gap-3.5 rounded-[26px] bg-bleu-pale p-8">
       <span className="font-serif text-[28px] leading-[1.2]">Vous connaissez un autre lieu de prière ?</span>
       <span className="text-[15px] leading-[1.6] text-texte">
         Signalez-le au bureau : nous l’ajouterons à la liste après vérification.
       </span>
-      <LienBouton href="/contact" variante="bleu" taille="sm" className="min-h-12 self-start">
+      <Bouton variante="bleu" taille="sm" className="min-h-12 self-start" onClick={() => setOuvert(true)}>
         Signaler un espace
-      </LienBouton>
+      </Bouton>
+      <SignalerEspace ouvert={ouvert} onFermer={() => setOuvert(false)} />
     </div>
   )
 }

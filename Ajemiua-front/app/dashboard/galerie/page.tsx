@@ -2,12 +2,13 @@
 
 import { api } from "@/lib/api"
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
-import { Eye, EyeOff, Film, Globe, ImageIcon, Images, Play, Trash2, X } from "lucide-react"
+import { Eye, EyeOff, Film, Globe, ImageIcon, Images, Play, Star, Trash2, X } from "lucide-react"
 import { ConfirmationSuppression, DeclencheurNouveau, useActionContenu, useSuppression } from "@/components/back-office/contenus/actions"
 import { formatTaille } from "@/components/back-office/contenus/fichiers"
 import { EtatListe, VideCompact, PageContenus } from "@/components/back-office/contenus/mise-en-page"
 import { EtiquetteStatut } from "@/components/back-office/contenus/statut"
-import { sourceMedia } from "@/components/galerie/outils"
+import { CATEGORIES_GALERIE, dureeVideo, lireDureeVideo, sourceMedia } from "@/components/galerie/outils"
+import { jourISO } from "@/lib/dates"
 import {
   Bouton,
   BoutonIcone,
@@ -45,6 +46,8 @@ function EnvoiMedias({ refTitre, onEnvoye }: { refTitre: RefObject<HTMLInputElem
   const [fichiers, setFichiers] = useState<File[]>([])
   const [titre, setTitre] = useState("")
   const [description, setDescription] = useState("")
+  const [categorie, setCategorie] = useState("")
+  const [date, setDate] = useState(() => jourISO(new Date()))
   const [erreurs, setErreurs] = useState<{ titre?: string; fichiers?: string }>({})
   const [progression, setProgression] = useState<{ fait: number; total: number } | null>(null)
   const enCours = progression !== null
@@ -72,6 +75,14 @@ function EnvoiMedias({ refTitre, onEnvoye }: { refTitre: RefObject<HTMLInputElem
       fd.append("titre", titre.trim())
       fd.append("type", type)
       if (description.trim()) fd.append("description", description.trim())
+      // Un envoi groupé forme un album, au nom du titre commun
+      fd.append("album", titre.trim())
+      if (categorie) fd.append("categorie", categorie)
+      if (date) fd.append("date_prise", date)
+      if (type === "video") {
+        const duree = await lireDureeVideo(f)
+        if (duree !== null) fd.append("duree", String(duree))
+      }
       fd.append(type === "photo" ? "image" : "video", f)
       try {
         await api.galerie.creer(fd)
@@ -106,7 +117,7 @@ function EnvoiMedias({ refTitre, onEnvoye }: { refTitre: RefObject<HTMLInputElem
           accept="image/*,video/*"
           onFichiers={ajouter}
           titre="Glisse ici les photos et vidéos de l'événement"
-          aide="Photos (JPG, PNG, WebP) et vidéos (MP4)"
+          aide="JPG, PNG, WebP, MP4 · 20 Mo maximum par fichier"
           className="flex-1"
         />
         {fichiers.length > 0 && (
@@ -144,16 +155,31 @@ function EnvoiMedias({ refTitre, onEnvoye }: { refTitre: RefObject<HTMLInputElem
           envoyer()
         }}
       >
-        <Champ label="Titre commun" requis erreur={erreurs.titre} aide="Donné à chaque fichier envoyé.">
+        <Champ label="Titre commun" requis erreur={erreurs.titre} aide="Donné à chaque fichier, et nom de l'album sur le site.">
           {(id) => (
             <input id={id} ref={refTitre} className={CLASSE_SAISIE} value={titre} onChange={(e) => setTitre(e.target.value)} disabled={enCours} />
           )}
         </Champ>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3">
+          <Champ label="Catégorie">
+            {(id) => (
+              <select id={id} className={CLASSE_SAISIE} value={categorie} onChange={(e) => setCategorie(e.target.value)} disabled={enCours}>
+                <option value="">Aucune</option>
+                {CATEGORIES_GALERIE.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            )}
+          </Champ>
+          <Champ label="Date">
+            {(id) => <input id={id} type="date" className={CLASSE_SAISIE} value={date} onChange={(e) => setDate(e.target.value)} disabled={enCours} />}
+          </Champ>
+        </div>
         <Champ label="Description">
           {(id) => (
             <textarea
               id={id}
-              className={cn(CLASSE_ZONE_TEXTE, "min-h-[80px]")}
+              className={cn(CLASSE_ZONE_TEXTE, "min-h-[64px]")}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={enCours}
@@ -201,6 +227,10 @@ function PanneauMedia({
   const [titre, setTitre] = useState("")
   const [description, setDescription] = useState("")
   const [visible, setVisible] = useState(true)
+  const [categorie, setCategorie] = useState("")
+  const [album, setAlbum] = useState("")
+  const [date, setDate] = useState("")
+  const [aLaUne, setALaUne] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
   const modifiable = can("galerie:update")
 
@@ -209,6 +239,10 @@ function PanneauMedia({
     setTitre(media.titre ?? "")
     setDescription(media.description ?? "")
     setVisible(!estMasque(media))
+    setCategorie(media.categorie ?? "")
+    setAlbum(media.album ?? "")
+    setDate(media.date_prise ?? "")
+    setALaUne(!!media.a_la_une)
     setErreur(null)
   }, [media])
 
@@ -220,6 +254,10 @@ function PanneauMedia({
     fd.append("titre", titre.trim())
     fd.append("description", description.trim())
     fd.append("is_active", String(visible))
+    fd.append("categorie", categorie)
+    fd.append("album", album.trim())
+    fd.append("date_prise", date)
+    fd.append("a_la_une", String(aLaUne))
     const r = await executer(() => api.galerie.modifier(media.id, fd), "Média enregistré")
     if (r.ok) onEnregistre()
   }
@@ -271,11 +309,36 @@ function PanneauMedia({
         <Champ label="Titre" requis erreur={erreur}>
           {(id) => <input id={id} className={CLASSE_SAISIE} value={titre} onChange={(e) => setTitre(e.target.value)} />}
         </Champ>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
+          <Champ label="Album" aide="Même nom = même album sur le site.">
+            {(id) => <input id={id} className={CLASSE_SAISIE} value={album} maxLength={120} onChange={(e) => setAlbum(e.target.value)} />}
+          </Champ>
+          <Champ label="Catégorie">
+            {(id) => (
+              <select id={id} className={CLASSE_SAISIE} value={categorie} onChange={(e) => setCategorie(e.target.value)}>
+                <option value="">Aucune</option>
+                {[...CATEGORIES_GALERIE, ...(categorie && !CATEGORIES_GALERIE.includes(categorie) ? [categorie] : [])].map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            )}
+          </Champ>
+          <Champ label="Date">
+            {(id) => <input id={id} type="date" className={CLASSE_SAISIE} value={date} onChange={(e) => setDate(e.target.value)} />}
+          </Champ>
+        </div>
         <Champ label="Description">
           {(id) => (
-            <textarea id={id} className={cn(CLASSE_ZONE_TEXTE, "min-h-[100px]")} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <textarea id={id} className={cn(CLASSE_ZONE_TEXTE, "min-h-[80px]")} value={description} onChange={(e) => setDescription(e.target.value)} />
           )}
         </Champ>
+        <div className="flex items-center justify-between gap-4 rounded-2xl border border-trait bg-white px-4 py-3">
+          <span className="flex flex-col gap-0.5">
+            <b className="text-sm text-encre">À la une</b>
+            <span className="text-[13px] text-gris">Son album s&apos;affiche en grand en haut de la galerie publique.</span>
+          </span>
+          <Interrupteur actif={aLaUne} onChange={setALaUne} label="À la une" disabled={!modifiable} />
+        </div>
         <div className="flex items-center justify-between gap-4 rounded-2xl border border-trait bg-white px-4 py-3">
           <span className="flex flex-col gap-0.5">
             <b className="text-sm text-encre">Visible sur le site</b>
@@ -345,6 +408,25 @@ export default function PageGalerie() {
           }),
         ),
       `${cibles.length} média${cibles.length > 1 ? "s" : ""} ${visible ? "affiché" : "masqué"}${cibles.length > 1 ? "s" : ""}`,
+    )
+    if (r.ok) setChoisis(new Set())
+    recharger()
+  }
+
+  /** « Mettre à la une » : la sélection devient la seule mise en avant */
+  const mettreALaUne = async (liste: GalerieMedia[]) => {
+    const ids = new Set(liste.map((m) => m.id))
+    const changes = donnees.filter((m) => !!m.a_la_une !== ids.has(m.id))
+    const r = await executer(
+      () =>
+        Promise.all(
+          changes.map((m) => {
+            const fd = new FormData()
+            fd.append("a_la_une", String(ids.has(m.id)))
+            return api.galerie.modifier(m.id, fd)
+          }),
+        ),
+      liste.length > 1 ? `${liste.length} médias mis à la une` : "Média mis à la une",
     )
     if (r.ok) setChoisis(new Set())
     recharger()
@@ -427,6 +509,12 @@ export default function PageGalerie() {
                 Afficher
               </Bouton>
             )}
+            {can("galerie:update") && (
+              <Bouton variante="contourClair" taille="sm" className="min-h-10 px-4" disabled={enCours} onClick={() => mettreALaUne(selection)}>
+                <Star className="size-4" strokeWidth={1.9} aria-hidden="true" />
+                Mettre à la une
+              </Bouton>
+            )}
             {can("galerie:delete") && (
               <Bouton
                 variante="blanc"
@@ -503,7 +591,12 @@ export default function PageGalerie() {
                 {m.type === "video" && (
                   <span className="pointer-events-none absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[rgba(8,48,31,.82)] px-2.5 py-1 text-xs font-bold text-white">
                     <Play className="size-3" strokeWidth={2.4} aria-hidden="true" />
-                    Vidéo
+                    {dureeVideo(m.duree) ?? "Vidéo"}
+                  </span>
+                )}
+                {m.a_la_une && (
+                  <span className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-full bg-white/90 text-[#B8893B]" title="À la une">
+                    <Star className="size-4 fill-current" aria-hidden="true" />
                   </span>
                 )}
                 {masque && <EtiquetteStatut statut="masque" className="pointer-events-none absolute bottom-2.5 left-2.5" />}

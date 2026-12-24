@@ -1,8 +1,15 @@
 "use client"
 
-import { Check, Clock, MapPin, Users } from "lucide-react"
+import { Check, Clock, MapPin, Mic, Users } from "lucide-react"
 import { BlocDate, Photo } from "@/components/site/elements"
-import { debutEvenement, horaireEvenement, inscriptionImpossible, LIBELLE_INSCRIPTION_IMPOSSIBLE, placesRestantes } from "@/lib/evenements"
+import {
+  debutEvenement,
+  horaireEvenement,
+  inscriptionImpossible,
+  LIBELLE_INSCRIPTION_IMPOSSIBLE,
+  ouvertureInscriptions,
+  placesRestantes,
+} from "@/lib/evenements"
 import { cn } from "@/lib/utils"
 import type { Evenement } from "@/types"
 import { imageEvenement } from "./outils"
@@ -63,11 +70,21 @@ export function CarteEvenement({
               {e.lieu_nom}
             </span>
           )}
+          {e.intervenant && (
+            <span className="inline-flex items-center gap-2">
+              <Mic className="size-4 flex-none" aria-hidden="true" />
+              {e.intervenant}
+            </span>
+          )}
         </div>
         <div className="mt-auto flex min-h-[61px] items-center justify-between gap-2.5 border-t border-trait pt-4">
           <span className="inline-flex items-center gap-2 text-sm text-gris">
             <Users className="size-4" aria-hidden="true" />
-            {!passe && restantes
+            {!passe && impossible === "bientot" && ouvertureInscriptions(e)
+              ? ouvertureInscriptions(e)
+              : !passe && impossible === "libre"
+              ? "Sans inscription"
+              : !passe && restantes
               ? restantes
               : inscrits > 0
                 ? `${inscrits} inscrit${inscrits > 1 ? "s" : ""}`
@@ -83,7 +100,12 @@ export function CarteEvenement({
               Inscrit
             </span>
           ) : impossible ? (
-            <span className="inline-flex min-h-11 items-center rounded-full bg-brume px-[18px] text-sm font-bold text-gris">
+            <span
+              className={cn(
+                "inline-flex min-h-11 items-center rounded-full px-[18px] text-sm font-bold",
+                impossible === "libre" ? "bg-[#E2F3EA] text-[#0B5E3B]" : impossible === "bientot" ? "bg-bleu-pale text-surtitre" : "bg-brume text-gris",
+              )}
+            >
               {LIBELLE_INSCRIPTION_IMPOSSIBLE[impossible]}
             </span>
           ) : (

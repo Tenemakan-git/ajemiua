@@ -26,7 +26,7 @@ import { estBrouillon } from "@/components/back-office/evenements/outils"
 import { cn } from "@/lib/utils"
 import type { Evenement } from "@/types"
 
-type Periode = "a-venir" | "passes" | "brouillons" | "tous"
+type Periode = "a-venir" | "passes" | "brouillons" | "archives"
 
 export default function EvenementsBureau() {
   const { can } = usePermissions()
@@ -44,7 +44,11 @@ export default function EvenementsBureau() {
   const publies = useMemo(() => donnees.filter((e) => !estBrouillon(e)), [donnees])
   const brouillons = useMemo(() => donnees.filter(estBrouillon).sort(parDate), [donnees])
   const aVenir = useMemo(() => publies.filter((e) => !estPasse(e)).sort(parDate), [publies])
-  const passes = useMemo(() => publies.filter((e) => estPasse(e)).sort((a, b) => parDate(b, a)), [publies])
+  const passes = useMemo(
+    () => publies.filter((e) => estPasse(e) && e.statut !== "archive").sort((a, b) => parDate(b, a)),
+    [publies],
+  )
+  const archives = useMemo(() => publies.filter((e) => e.statut === "archive").sort((a, b) => parDate(b, a)), [publies])
   const types = useMemo(
     () => [...new Set(donnees.map((e) => e.type?.trim()).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b, "fr")),
     [donnees],
@@ -52,14 +56,14 @@ export default function EvenementsBureau() {
 
   const affiches = useMemo(() => {
     const base =
-      periode === "a-venir" ? aVenir : periode === "passes" ? passes : periode === "brouillons" ? brouillons : [...brouillons, ...aVenir, ...passes]
+      periode === "a-venir" ? aVenir : periode === "passes" ? passes : periode === "brouillons" ? brouillons : archives
     const q = recherche.trim().toLowerCase()
     return base.filter(
       (e) =>
         (!type || e.type?.trim() === type) &&
-        (!q || [e.titre, e.type, e.lieu_nom, e.lieu_adresse].filter(Boolean).join(" ").toLowerCase().includes(q)),
+        (!q || [e.titre, e.type, e.intervenant, e.lieu_nom, e.lieu_adresse].filter(Boolean).join(" ").toLowerCase().includes(q)),
     )
-  }, [periode, aVenir, passes, brouillons, recherche, type])
+  }, [periode, aVenir, passes, brouillons, archives, recherche, type])
 
   if (!peutLire) {
     return (
@@ -91,8 +95,8 @@ export default function EvenementsBureau() {
           onglets={[
             { cle: "a-venir", label: "À venir", nombre: aVenir.length },
             { cle: "passes", label: "Passés", nombre: passes.length },
-            ...(brouillons.length ? [{ cle: "brouillons" as const, label: "Brouillons", nombre: brouillons.length }] : []),
-            { cle: "tous", label: "Tous", nombre: donnees.length },
+            { cle: "brouillons", label: "Brouillons", nombre: brouillons.length },
+            { cle: "archives", label: "Archivés", nombre: archives.length },
           ]}
         />
         <div className="flex w-full flex-wrap gap-2.5 md:ml-auto md:w-auto">
@@ -126,7 +130,7 @@ export default function EvenementsBureau() {
       ) : affiches.length === 0 ? (
         <Vide
           icone={CalendarDays}
-          titre={recherche || type ? "Aucun événement ne correspond" : periode === "passes" ? "Aucun événement passé" : periode === "brouillons" ? "Aucun brouillon" : "Aucun événement à venir"}
+          titre={recherche || type ? "Aucun événement ne correspond" : periode === "passes" ? "Aucun événement passé" : periode === "brouillons" ? "Aucun brouillon" : periode === "archives" ? "Aucun événement archivé" : "Aucun événement à venir"}
           texte={recherche || type ? "Essayez un autre mot ou un autre type." : undefined}
           action={
             !recherche && !type && can("events:create") ? (
@@ -149,6 +153,7 @@ export default function EvenementsBureau() {
                 evenement={e}
                 complement={
                   <span className="flex flex-wrap items-center gap-2">
+                    {e.type && <Etiquette ton="bleu">{e.type}</Etiquette>}
                     <Etiquette ton={etat.ton} point>
                       {etat.label}
                     </Etiquette>
@@ -178,7 +183,7 @@ export default function EvenementsBureau() {
 
       <p className="flex items-start gap-3 rounded-[18px] bg-[#F7EEDC] px-5 py-4 text-sm leading-normal text-[#5E4012]">
         <Info className="mt-0.5 size-[18px] flex-none" strokeWidth={1.9} aria-hidden="true" />
-        Un événement passé est archivé automatiquement : il quitte le site public et ses inscriptions se ferment.
+        Un événement passé est archivé automatiquement : ses inscriptions se ferment, et ses supports restent téléchargeables sur le site.
       </p>
 
       <SuppressionEvenement

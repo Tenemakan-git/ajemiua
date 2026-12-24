@@ -39,7 +39,7 @@ export const GENRES = [
 
 /** Modèle de fichier d'import : seulement l'en-tête, rien à effacer avant l'envoi */
 export function telechargerModeleImport() {
-  const contenu = "﻿nom,prenom,telephone,filiere,genre,matricule\n"
+  const contenu = "﻿nom,prenom,telephone,filiere,niveau,genre,matricule\n"
   const url = URL.createObjectURL(new Blob([contenu], { type: "text/csv;charset=utf-8" }))
   const lien = document.createElement("a")
   lien.href = url

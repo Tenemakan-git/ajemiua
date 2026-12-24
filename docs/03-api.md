@@ -15,7 +15,7 @@ Légende des permissions : **Public** = sans auth · **Auth** = tout utilisateur
 | POST | `/login/` | Public | `{matricule, password}` → profil utilisateur + `tokens{access,refresh}` (+ `password_change_required`, `message` si 1ʳᵉ connexion). 403 si `is_member=false`. |
 | POST | `/token/refresh/` | Public | `{refresh}` → `{access, refresh}` (rotation) |
 | POST | `/logout/` | Auth | `{refresh}` → 205 |
-| GET / PUT / PATCH | `/user/` | Auth | profil courant ; seuls `nom`, `prenom`, `filiere`, `genre`, `telephone`, `email` (facultatif, unique) sont modifiables — réponse : id, matricule, nom, prenom, filiere, genre, telephone, email, photo (URL ou null), date_joined, is_member, is_admin, password_changed, roles[{id,type,auteur_role}] |
+| GET / PUT / PATCH | `/user/` | Auth | profil courant ; seuls `nom`, `prenom`, `filiere`, `niveau`, `genre`, `telephone`, `email` (facultatif, unique) sont modifiables — réponse : id, matricule, nom, prenom, filiere, niveau (Licence 1… ou null, sur la carte de membre), genre, telephone, email, photo (URL ou null), date_joined, is_member, is_admin, password_changed, roles[{id,type,auteur_role}] |
 | POST / DELETE | `/user/photo/` | Auth (mot de passe déjà changé) | POST multipart `photo` (image, 10 Mo max., sur Cloudinary si configuré) → profil ; DELETE retire la photo → profil |
 | GET | `/user/permissions/` | Auth | `["news:read", ...]` |
 | POST | `/change-password/` | Auth | `{old_password, new_password}` → `{message}` ; passe `password_changed=true`. Règles : 8 caractères min., pas que des chiffres, pas proche du matricule/nom. |
@@ -26,7 +26,7 @@ Légende des permissions : **Public** = sans auth · **Auth** = tout utilisateur
 | Méthode | Route | Accès | Détails |
 |---|---|---|---|
 | GET | `/auth/admin/users/` | `members:read` | tous les utilisateurs (`AdminUserSerializer`), tri `-date_joined` |
-| POST | `/auth/admin/users/` | `members:create` | `{nom, prenom, telephone, filiere, genre("M"/"F"), email?, matricule?, default_password?}` → `{user, credentials{matricule,password}}` (201). `email` unique (erreur sur le champ `email`). |
+| POST | `/auth/admin/users/` | `members:create` | `{nom, prenom, telephone, filiere, niveau?, genre("M"/"F"), email?, matricule?, default_password?}` → `{user, credentials{matricule,password}}` (201). `email` unique (erreur sur le champ `email`). |
 | GET/PUT/PATCH/DELETE | `/auth/admin/users/<id>/` | `members:read/update/delete` | PATCH accepte `roles_ids: [id,…]` (exige aussi `roles:update`, pas sur soi-même), `is_member` pour activer/désactiver. DELETE garde le contenu du membre (actualités réattribuées à l'admin). |
 | POST | `/auth/admin/users/<id>/reset-password/` | `members:update` | `{default_password?}` → `{message, credentials{matricule,password}}` : remet le mot de passe provisoire (`Etudiant123` par défaut), `password_changed=false`, ferme les sessions (jetons de rafraîchissement révoqués). Refusé sur soi-même. |
 | POST / DELETE | `/auth/admin/users/<id>/photo/` | `members:update` | POST multipart `photo` → membre ; DELETE retire la photo → membre |
@@ -69,18 +69,33 @@ Légende des permissions : **Public** = sans auth · **Auth** = tout utilisateur
 
 | Méthode | URL | Permission | Détail |
 |---|---|---|---|
-| GET | `/api/parametres/publics/` | public | coordonnées de l'association et `adhesions_ouvertes` |
+| GET | `/api/parametres/publics/` | public | coordonnées de l'association, `adhesions_ouvertes`, et pour la carte de membre `nom_president` (signature) et `annee_universitaire` |
 | GET, PATCH | `/api/parametres/` | `settings:read`, `settings:update` | tous les réglages (voir `lib/api/parametres.ts`) |
 | POST | `/api/parametres/deconnecter-tous/` | `settings:update` | révoque tous les refresh tokens → `{message, sessions}` |
 | POST | `/api/adhesions/` | public (10/min) | `{nom, prenom, telephone, email?, filiere, niveau?, genre, consentement: true}` → `{statut, message, credentials?}` ; `credentials` seulement si `validation_demandes` est désactivé |
 | GET | `/api/adhesions/?statut=` | `members:read` | liste des demandes |
 | POST | `/api/adhesions/<id>/valider/` | `members:create` | crée le compte → `{demande, credentials}` |
 | POST | `/api/adhesions/<id>/refuser/` | `members:create` | `{motif?}` |
-| POST | `/api/inscriptions-evenement/pointer/` | `events:update` | `{code, evenement?}` → `{deja_pointe, inscription}` |
+| POST | `/api/inscriptions-evenement/pointer/` | `events:update` | `{code, evenement?}` → `{deja_pointe, inscription}`. `code` = code du billet, ou matricule lu sur le QR de la carte de membre : `evenement` est alors obligatoire (400 sinon) et le membre doit y être inscrit (404 sinon) |
 | PATCH | `/api/inscriptions-evenement/<id>/presence/` | `events:update` | `{presence: "present" \| "absent" \| null}` |
 | GET | `/api/journal/?page=&module=` | `journal:read` | `{total, page, pages, resultats}`, 30 par page |
 
 Les inscriptions renvoient `code` (billet), `presence` et `pointe_le`. Les actualités et événements acceptent `programme_le` (vide = tout de suite) et `notifier`.
+
+## Fonctions de la maquette (24/12/2026, back NestJS)
+
+| Ressource | Ajout |
+|---|---|
+| Événements | Champs `mode_inscription` (`inscription` \| `libre` : entrée libre, l'inscription renvoie 400), `ouverture_inscriptions` (ISO ; avant cette date l'inscription renvoie 400 « Les inscriptions ouvrent le… », le site affiche « Bientôt »), `intervenant` (100 car.). |
+| Actualités | `duree` accepte aussi `1 mois` (liste fermée : `jamais`, `24h`, `7 jours`, `14 jours`, `1 mois`). `type` sert de catégorie (Annonce, Solidarité, Pratique, Vie associative). `notifiee_le` (dernier envoi). `POST /api/actualites/<id>/notifier/` (`news:update`) renvoie la notification d'une actualité en ligne (400 sinon). |
+| Rappels (`/api/rappel-islamique/`) | `titre`, `date_prevue` (YYYY-MM-DD, un seul rappel par jour, sinon 400 sur `date_prevue`), `heure_notification` (HH:MM, vide = heure des paramètres). Le rappel du jour envoyé est celui daté du jour, sinon un rappel sans date à tour de rôle. Un rappel daté d'un autre jour ne part pas à la création. |
+| Horaires de prière | `methode_calcul` (`mwl` \| `egypte` \| `umm_al_qura`) : méthode utilisée par le bouton « Calculer les heures » du bureau (calcul fait dans le navigateur). |
+| Signalements d'espaces | `POST /api/signalements-espaces/` public (5/min) : `nom`*, `campus`, `lieu`*, `details`, `contact`. `GET` et `PATCH <id>/` (`statut` : `nouveau` \| `traite`) avec `prayer_spaces:create`, `DELETE <id>/` avec `prayer_spaces:delete`. |
+| Galerie | `categorie`, `album` (nom commun, regroupe les médias), `date_prise`, `duree` (secondes, vidéo), `a_la_une`. |
+| Ressources | `telechargements` (lecture). `POST /api/ressourceislamique/<id>/telechargement/` public (30/min) : +1, ressource publiée seulement (404 sinon). |
+| Rôles | `description` (255 car.) à la création et à la modification. |
+
+Migrations correspondantes : `20261224100000` à `20261224100700` (ajouts de colonnes et une table, rien de supprimé).
 
 ## Endpoints référencés par le front mais inexistants côté back
 

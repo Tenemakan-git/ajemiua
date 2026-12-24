@@ -21,7 +21,7 @@ import {
 import { ActionsMembre } from "@/components/back-office/membres/actions-membre"
 import { DemandesAdhesion } from "@/components/back-office/membres/demandes-adhesion"
 import { CelluleMembre, RolesMembre, StatutCompte, StatutMotDePasse } from "@/components/back-office/membres/cellule-membre"
-import { exporterMembresPdf, MATRICULE_SYSTEME, nomComplet, rolesDe } from "@/components/back-office/membres/outils"
+import { exporterMembresPdf, libelleRole, MATRICULE_SYSTEME, nomComplet, rolesDe } from "@/components/back-office/membres/outils"
 import { PanneauCreation } from "@/components/back-office/membres/panneau-creation"
 import { PanneauImport } from "@/components/back-office/membres/panneau-import"
 import { PanneauModification } from "@/components/back-office/membres/panneau-modification"
@@ -176,6 +176,63 @@ function PageMembres() {
     }
   }
 
+  /** « Changer le rôle » : la sélection reçoit ce rôle seul (ses autres rôles sont retirés) */
+  const changerRoleGroupe = async (cibles: User[], roleId: number) => {
+    const role = roles.find((r) => r.id === roleId)
+    const aTraiter = cibles.filter((u) => !estProtege(u))
+    if (!role || !aTraiter.length) return
+    if (
+      !window.confirm(
+        `Donner le rôle « ${libelleRole(role.type)} » à ${aTraiter.length} membre${aTraiter.length > 1 ? "s" : ""} ? Leurs autres rôles seront retirés.`,
+      )
+    )
+      return
+    setActionGroupee(true)
+    const resultats = await Promise.allSettled(aTraiter.map((u) => api.membres.modifier(u.id, { roles_ids: [roleId] })))
+    const echecs = resultats.filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    setActionGroupee(false)
+    setSelection([])
+    membres.recharger()
+    const ok = aTraiter.length - echecs.length
+    if (ok) toast({ title: ok === 1 ? "Rôle modifié" : `Rôle modifié pour ${ok} membres` })
+    if (echecs.length)
+      toast({
+        title: "Certains rôles n'ont pas été modifiés",
+        description: echecs[0].reason instanceof Error ? echecs[0].reason.message : "Erreur lors de la modification.",
+        variant: "destructive",
+      })
+  }
+
+  /** Réinitialisation groupée : chaque compte reçoit le mot de passe de départ, à changer à la connexion */
+  const reinitialiserGroupe = async (cibles: User[]) => {
+    const aTraiter = cibles.filter((u) => u.id !== user?.id)
+    if (!aTraiter.length) return
+    if (!window.confirm(`Réinitialiser le mot de passe de ${aTraiter.length} compte${aTraiter.length > 1 ? "s" : ""} ?`)) return
+    setActionGroupee(true)
+    const resultats = await Promise.allSettled(aTraiter.map((u) => api.membres.reinitialiserMotDePasse(u.id)))
+    const ok = aTraiter.filter((_, i) => resultats[i].status === "fulfilled")
+    const premier = resultats.find((r) => r.status === "fulfilled") as
+      | PromiseFulfilledResult<Awaited<ReturnType<typeof api.membres.reinitialiserMotDePasse>>>
+      | undefined
+    const echecs = resultats.filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    membres.setDonnees((liste) => liste.map((u) => (ok.some((m) => m.id === u.id) ? { ...u, password_changed: false } : u)))
+    setActionGroupee(false)
+    setSelection([])
+    if (ok.length && premier) {
+      toast({
+        title: ok.length === 1 ? "Mot de passe réinitialisé" : `${ok.length} mots de passe réinitialisés`,
+        description: `Mot de passe de départ : ${premier.value.credentials.password}. Il faudra le changer à la connexion.`,
+      })
+    }
+    if (echecs.length) {
+      toast({
+        title: "Certains mots de passe n'ont pas été réinitialisés",
+        description: echecs[0].reason instanceof Error ? echecs[0].reason.message : "Erreur lors de la réinitialisation.",
+        variant: "destructive",
+      })
+    }
+  }
+
   const supprimer = async () => {
     if (!aSupprimer) return
     setSuppression(true)
@@ -324,7 +381,7 @@ function PageMembres() {
               { cle: "actifs", label: "Actifs", nombre: nombres.actifs },
               { cle: "desactives", label: "Désactivés", nombre: nombres.desactives },
               { cle: "mdp", label: "Mot de passe à changer", nombre: nombres.mdp },
-              { cle: "demandes", label: "Demandes", nombre: demandes.donnees.filter((d) => d.statut === "en_attente").length },
+              { cle: "demandes", label: "Demandes d'adhésion", nombre: demandes.donnees.filter((d) => d.statut === "en_attente").length },
             ]}
           />
           <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center", vueDemandes && "hidden")}>
@@ -364,6 +421,32 @@ function PageMembres() {
               {selection.length} membre{selection.length > 1 ? "s" : ""} sélectionné{selection.length > 1 ? "s" : ""}
             </span>
             <span className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={actionGroupee}
+                onClick={() => reinitialiserGroupe(choisis)}
+                className="min-h-10 rounded-full bg-white/10 px-4 font-bold hover:bg-white/20 disabled:opacity-60"
+              >
+                Réinitialiser le mot de passe
+              </button>
+              {peutGererRoles && roles.length > 0 && (
+                <label className="relative inline-flex">
+                  <span className="sr-only">Changer le rôle des membres sélectionnés</span>
+                  <select
+                    value=""
+                    disabled={actionGroupee}
+                    onChange={(e) => e.target.value && changerRoleGroupe(choisis, Number(e.target.value))}
+                    className="min-h-10 cursor-pointer appearance-none rounded-full bg-white/10 px-4 font-bold text-white hover:bg-white/20 disabled:opacity-60 [&>option]:text-encre"
+                  >
+                    <option value="">Changer le rôle…</option>
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {libelleRole(r.type)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {choisis.some((u) => u.is_member) && (
                 <button
                   type="button"

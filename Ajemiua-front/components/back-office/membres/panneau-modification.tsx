@@ -49,6 +49,7 @@ export function PanneauModification({
       prenom: membre.prenom ?? "",
       telephone: membre.telephone ?? "",
       filiere: membre.filiere ?? "",
+      niveau: membre.niveau ?? "",
       genre: membre.genre ?? "",
       email: membre.email ?? "",
     })
@@ -74,6 +75,7 @@ export function PanneauModification({
       prenom: valeurs.prenom.trim(),
       telephone: valeurs.telephone.trim(),
       filiere: valeurs.filiere.trim(),
+      niveau: valeurs.niveau || null,
       genre: valeurs.genre,
       email: valeurs.email.trim() || null,
     }

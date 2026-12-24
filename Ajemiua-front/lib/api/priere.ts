@@ -19,6 +19,29 @@ export const horaires = {
   enregistrer: (donnees: HorairesSaisis, id?: number) => (id ? horairesCrud.modifier(id, donnees) : horairesCrud.creer(donnees)),
 }
 
+/** Lieu de prière signalé depuis le site, à vérifier par le bureau */
+export interface SignalementEspace {
+  id: number
+  nom: string
+  campus?: string | null
+  lieu: string
+  details?: string | null
+  contact?: string | null
+  statut: "nouveau" | "traite"
+  created_at: string
+}
+
+const SIGNALEMENTS = "/api/signalements-espaces/"
+export const signalements = {
+  /** Formulaire public « Signaler un espace » */
+  envoyer: (donnees: Pick<SignalementEspace, "nom" | "campus" | "lieu" | "details" | "contact">) =>
+    http.post<{ id: number; detail: string }>(SIGNALEMENTS, donnees, { auth: "non", messageParDefaut: "L'envoi a échoué." }),
+  lister: () => http.get<SignalementEspace[]>(SIGNALEMENTS, { auth: "oui", messageParDefaut: "Impossible de charger les signalements." }),
+  marquer: (id: number, statut: SignalementEspace["statut"]) =>
+    http.patch<SignalementEspace>(`${SIGNALEMENTS}${id}/`, { statut }, { auth: "oui", messageParDefaut: "La modification a échoué." }),
+  supprimer: (id: number) => http.delete<void>(`${SIGNALEMENTS}${id}/`, { auth: "oui", messageParDefaut: "La suppression a échoué." }),
+}
+
 const espacesCrud = crud<EspacePriere, Partial<EspacePriere>>("/api/prayer-spaces/", "les espaces de prière")
 export const espaces = {
   ...espacesCrud,

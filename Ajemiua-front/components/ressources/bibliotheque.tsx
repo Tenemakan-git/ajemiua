@@ -12,7 +12,14 @@ import { CATEGORIES, chargerRessources, nomCategorie, type Categorie } from "@/l
 import { cn } from "@/lib/utils"
 import type { RessourceIslamique } from "@/types"
 
-type Tri = "avant" | "recents" | "alpha"
+type Tri = "avant" | "telecharges" | "recents" | "alpha"
+type Format = RessourceIslamique["type"]
+const FORMATS: { cle: Format; nom: string }[] = [
+  { cle: "pdf", nom: "PDF" },
+  { cle: "video", nom: "Vidéo" },
+  { cle: "audio", nom: "Audio" },
+  { cle: "article", nom: "Article" },
+]
 const PAR_PAGE = 6
 
 /** Une couverture par livre, toujours la même pour un même livre */
@@ -57,11 +64,16 @@ export function Bibliotheque() {
   const [saisie, setSaisie] = useState(params.get("q") ?? "")
   const [recherche, setRecherche] = useState(params.get("q") ?? "")
   const [tri, setTri] = useState<Tri>("avant")
+  const [format, setFormat] = useState<Format | null>(null)
+  // Compteurs mis à jour tout de suite après un téléchargement
+  const [comptes, setComptes] = useState<Record<number, number>>({})
   const [visibles, setVisibles] = useState(PAR_PAGE)
   const [ouverture, setOuverture] = useState<number | null>(null)
   const catalogue = useRef<HTMLDivElement>(null)
 
-  useEffect(() => setVisibles(PAR_PAGE), [categorie, recherche, tri])
+  useEffect(() => setVisibles(PAR_PAGE), [categorie, format, recherche, tri])
+  const formats = FORMATS.filter((f) => donnees.some((r) => r.type === f.cle))
+  const telechargements = (r: RessourceIslamique) => comptes[r.id] ?? r.telechargements ?? 0
 
   const nombreParCategorie = useMemo(() => {
     const n: Partial<Record<Categorie, number>> = {}
@@ -76,14 +88,16 @@ export function Bibliotheque() {
     const q = normaliser(recherche.trim())
     const res = donnees.filter((r) => {
       if (categorie && (r.categorie ?? "general") !== categorie) return false
+      if (format && r.type !== format) return false
       if (q && !normaliser([r.titre, r.description, r.auteur_nom, nomCategorie(r.categorie)].filter(Boolean).join(" ")).includes(q))
         return false
       return true
     })
     if (tri === "recents") return [...res].sort((a, b) => (b.date_publication || b.created_at || "").localeCompare(a.date_publication || a.created_at || "") || b.id - a.id)
     if (tri === "alpha") return [...res].sort((a, b) => a.titre.localeCompare(b.titre, "fr"))
+    if (tri === "telecharges") return [...res].sort((a, b) => (b.telechargements ?? 0) - (a.telechargements ?? 0) || b.id - a.id)
     return res // ordre de chargerRessources : mises en avant par le bureau, puis les plus récentes
-  }, [donnees, categorie, recherche, tri])
+  }, [donnees, categorie, format, recherche, tri])
 
   const etagere = donnees.slice(0, 7)
 
@@ -116,6 +130,11 @@ export function Bibliotheque() {
       if (!adresse) throw new Error("Aucun fichier")
       if (fenetre) fenetre.location.href = adresse
       else window.location.href = adresse
+      if (r.id > 0)
+        api.ressources.compterTelechargement(r.id).then(
+          ({ telechargements: n }) => setComptes((c) => ({ ...c, [r.id]: n })),
+          () => undefined, // le compteur ne doit jamais bloquer le téléchargement
+        )
     } catch {
       fenetre?.close()
       toast({ title: "Fichier indisponible", description: "Ce document n’a pas pu être ouvert.", variant: "destructive" })
@@ -278,6 +297,15 @@ export function Bibliotheque() {
                 </Pastille>
               ))}
             </div>
+            {formats.length > 1 && (
+              <div role="group" aria-label="Format" className="flex flex-wrap gap-2">
+                {formats.map((f) => (
+                  <Pastille key={f.cle} actif={format === f.cle} onClick={() => setFormat(format === f.cle ? null : f.cle)}>
+                    {f.nom}
+                  </Pastille>
+                ))}
+              </div>
+            )}
             <label className="relative inline-flex min-h-11 items-center rounded-full border border-bordure bg-white text-[15px] text-[#2F4A3D] focus-within:border-bleu-fonce">
               <span className="pl-[18px]">Trier :</span>
               <select
@@ -286,6 +314,7 @@ export function Bibliotheque() {
                 className="min-h-11 cursor-pointer appearance-none bg-transparent pl-1.5 pr-10 font-bold text-vert outline-none"
               >
                 <option value="avant">Recommandés</option>
+                <option value="telecharges">Plus téléchargés</option>
                 <option value="recents">Plus récents</option>
                 <option value="alpha">Titre (A → Z)</option>
               </select>
@@ -317,11 +346,19 @@ export function Bibliotheque() {
                       {r.titre}
                     </span>
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <span className="text-[13px] font-bold uppercase tracking-[.08em] text-surtitre">{nomCategorie(r.categorie)}</span>
+                      <span className="flex flex-wrap items-center gap-2 text-[13px] font-bold uppercase tracking-[.08em] text-surtitre">
+                        {nomCategorie(r.categorie)}
+                        <span className="rounded-full bg-bleu-pale px-2 py-0.5 text-[11px] tracking-[.06em]">
+                          {FORMATS.find((f) => f.cle === r.type)?.nom ?? "PDF"}
+                        </span>
+                      </span>
                       <h3 className="font-serif text-[21px] font-medium leading-[1.2] text-[#13281E]">{r.titre}</h3>
                       <div className="mt-auto flex items-center justify-between gap-2.5 pt-2.5">
-                        <span className="truncate text-sm text-[#5E7A6B]">
-                          {r.auteur_nom || (r.files_count ? pluriel(r.files_count, "fichier") : "PDF")}
+                        <span className="flex min-w-0 flex-col text-sm text-[#5E7A6B]">
+                          <span className="truncate">{r.auteur_nom || (r.files_count ? pluriel(r.files_count, "fichier") : "PDF")}</span>
+                          {telechargements(r) > 0 && (
+                            <span className="text-[13px]">{pluriel(telechargements(r), "téléchargement")}</span>
+                          )}
                         </span>
                         <button
                           type="button"

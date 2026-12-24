@@ -318,6 +318,11 @@ export default function PageRessources() {
     { cle: "theme", titre: "Thème", rendu: (r) => <Etiquette ton="bleu">{nomCategorie(r.categorie)}</Etiquette> },
     { cle: "fichier", titre: "Fichier", rendu: (r) => <span className="text-gris">{descriptionFichier(r)}</span> },
     {
+      cle: "telechargements",
+      titre: "Téléchargements",
+      rendu: (r) => <span className="font-semibold tabular-nums text-encre">{(r.telechargements ?? 0).toLocaleString("fr-FR")}</span>,
+    },
+    {
       cle: "statut",
       titre: "Statut",
       rendu: (r) => (

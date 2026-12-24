@@ -2,7 +2,7 @@
 
 import { api } from "@/lib/api"
 import { useEffect, useState } from "react"
-import { depuisApi, RAPPELS_DE_BASE, type Rappel } from "@/components/accueil/rappel-du-jour"
+import { depuisApi, RAPPELS_DE_BASE, rappelPour, type Rappel } from "@/components/accueil/rappel-du-jour"
 import { useMaintenant } from "@/hooks/use-maintenant"
 import { cn } from "@/lib/utils"
 
@@ -26,8 +26,7 @@ export function RappelDuJourCarte({ className }: { className?: string }) {
   }, [])
 
   if (!maintenant) return null
-  const jour = Math.floor(maintenant.getTime() / 86_400_000)
-  const rappel = rappels[jour % rappels.length]
+  const rappel = rappelPour(rappels, maintenant)
 
   return (
     <section

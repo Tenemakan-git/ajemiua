@@ -62,7 +62,7 @@ Toutes les routes exigent un utilisateur connecté, sauf celles marquées `@Publ
 | A7 | Limitation de débit : 10/min sur login, admin login et changement de mot de passe ; 10/min sur les inscriptions aux événements ; 20/min sur l'enregistrement des jetons push ; 300/min globalement. |
 | A9 | `PUT/PATCH /user/` : seuls `nom`, `prenom`, `filiere`, `genre`, `telephone` sont modifiables. |
 | A10 | Brouillons/archives de la bibliothèque invisibles du public. |
-| B1, B2 | Import et génération de matricule réécrits (rang = plus grand rang existant + 1, matricules supprimés jamais réattribués). |
+| B1, B2 | Import et génération de matricule réécrits (rang = plus grand rang existant + 1, matricules supprimés jamais réattribués). Format depuis le 23/12/2026 : `AJM-IUA-26-0315` pour tous, sans lettres de filière ; le réglage « Préfixe du matricule » et la colonne `parametres.prefixe_matricule` sont supprimés (migration `20261223090000_retrait_prefixe_matricule`). |
 | B5 | Événements/galerie alignés sur les codes `events:*` / `galerie:*` que vérifie déjà le front. |
 | B7 | `/api/userroles/` lit et écrit les vraies attributions (`CustomUser.roles`) au lieu de la table désynchronisée. |
 | — | Escalade de privilèges : modifier `roles_ids` d'un membre exige aussi `roles:update`, et personne ne peut modifier ses propres rôles ni se désactiver/supprimer. Le rôle `admin` ne peut être ni supprimé, ni renommé, ni privé de permissions. |

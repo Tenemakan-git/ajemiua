@@ -5,11 +5,12 @@
 import type { Permission, Role, RolePermission, UserRole } from "@/types"
 import { crud, http, liste } from "./client"
 
-const rolesCrud = crud<Role, { type: string }>("/api/roles/", "les rôles")
+const rolesCrud = crud<Role, { type: string; description?: string }>("/api/roles/", "les rôles")
 export const roles = {
   lister: () => rolesCrud.lister({ auth: "oui" }),
-  creer: (type: string) => rolesCrud.creer({ type }),
-  renommer: (id: number, type: string) => rolesCrud.modifier(id, { type }),
+  creer: (type: string, description?: string) => rolesCrud.creer({ type, description }),
+  /** Nom et description (le rôle admin garde son nom) */
+  renommer: (id: number, type: string, description?: string) => rolesCrud.modifier(id, { type, description }),
   supprimer: rolesCrud.supprimer,
 }
 

@@ -9,7 +9,8 @@ interface AuthContextType {
   user: User | null
   isLoading: boolean
   isAuthenticated: boolean
-  login: (credentials: LoginCredentials) => Promise<void>
+  /** `rester` : garder la session après la fermeture du navigateur (« Rester connecté ») */
+  login: (credentials: LoginCredentials, rester?: boolean) => Promise<void>
   register: (data: RegisterData) => Promise<RegisterResponse>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
@@ -50,8 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(
-    async (credentials: LoginCredentials) => {
-      const u = await api.auth.connexion(credentials)
+    async (credentials: LoginCredentials, rester = true) => {
+      const u = await api.auth.connexion(credentials, rester)
       setUser(u)
       // Mot de passe à changer d'abord, puis l'espace bureau pour qui a des droits, sinon Mon espace
       router.push(await destinationApresConnexion(u))

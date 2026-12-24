@@ -92,31 +92,33 @@ export const RESSOURCES_EXEMPLE: RessourceIslamique[] = [
   ressource(9, "Concilier études et pratique religieuse", "general", "Support AJEMIUA"),
 ]
 
-const media = (id: number, titre: string, jours: number, image: string): GalerieMedia => ({
+const media = (id: number, titre: string, jours: number, image: string, categorie?: string, album?: string): GalerieMedia => ({
   id: -id,
   titre,
   type: "photo",
   image,
+  categorie,
+  album,
   created_at: dansJours(jours, "12:00"),
 })
 
 export const GALERIE_EXEMPLE: GalerieMedia[] = [
-  media(1, "Groupe de sœurs de l'AJEMIUA", -2, PHOTOS.soeursGroupe),
-  media(2, "Trois diplômées en toge", -2, PHOTOS.diplomees),
-  media(3, "Diplômées sur scène", -2, PHOTOS.diplomeesScene),
-  media(4, "Une diplômée de l'IUA", -3, PHOTOS.diplomeePortrait),
-  media(5, "Conférence de rentrée", -33, PHOTOS.amphiConference),
-  media(6, "Deux frères à la remise des diplômes", -33, PHOTOS.freresDuo),
-  media(7, "Repas de la journée de solidarité", -35, PHOTOS.repasSolidarite),
-  media(8, "Sourires après la cérémonie", -36, PHOTOS.soeursSourires),
-  media(9, "Soirée des intervenants", -62, PHOTOS.intervenants),
-  media(10, "Étudiantes de l'AJEMIUA", -63, PHOTOS.etudiantes),
-  media(11, "Repas fraternel", -64, PHOTOS.repasFraternel),
-  media(12, "Amphithéâtre plein", -65, PHOTOS.amphiPlein),
-  media(13, "Deux membres de l'AJEMIUA", -92, PHOTOS.soeursDuo),
-  media(14, "Cours du samedi", -93, PHOTOS.cours),
-  media(15, "Soirée de récitation", -94, PHOTOS.etudiant),
-  media(16, "Assemblée générale", -95, PHOTOS.amphiAssemblee),
+  media(1, "Groupe de sœurs de l'AJEMIUA", -2, PHOTOS.soeursGroupe, "Remises de diplômes", "Remise des diplômes"),
+  media(2, "Trois diplômées en toge", -2, PHOTOS.diplomees, "Remises de diplômes", "Remise des diplômes"),
+  media(3, "Diplômées sur scène", -2, PHOTOS.diplomeesScene, "Remises de diplômes", "Remise des diplômes"),
+  media(4, "Une diplômée de l'IUA", -3, PHOTOS.diplomeePortrait, "Remises de diplômes", "Remise des diplômes"),
+  media(5, "Conférence de rentrée", -33, PHOTOS.amphiConference, "Conférences", "Conférence de rentrée"),
+  media(6, "Deux frères à la remise des diplômes", -33, PHOTOS.freresDuo, "Vie des frères", "Remise des diplômes"),
+  media(7, "Repas de la journée de solidarité", -35, PHOTOS.repasSolidarite, "Solidarité", "Journée de solidarité"),
+  media(8, "Sourires après la cérémonie", -36, PHOTOS.soeursSourires, "Vie des sœurs", "Remise des diplômes"),
+  media(9, "Soirée des intervenants", -62, PHOTOS.intervenants, "Conférences", "Conférence de rentrée"),
+  media(10, "Étudiantes de l'AJEMIUA", -63, PHOTOS.etudiantes, "Vie des sœurs"),
+  media(11, "Repas fraternel", -64, PHOTOS.repasFraternel, "Solidarité", "Journée de solidarité"),
+  media(12, "Amphithéâtre plein", -65, PHOTOS.amphiPlein, "Conférences", "Conférence de rentrée"),
+  media(13, "Deux membres de l'AJEMIUA", -92, PHOTOS.soeursDuo, "Vie des sœurs"),
+  media(14, "Cours du samedi", -93, PHOTOS.cours, "Culturel"),
+  media(15, "Soirée de récitation", -94, PHOTOS.etudiant, "Culturel", "Journée culturelle"),
+  media(16, "Assemblée générale", -95, PHOTOS.amphiAssemblee, "Conférences"),
 ]
 
 const espace = (

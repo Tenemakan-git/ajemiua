@@ -13,19 +13,21 @@ export interface ParametresPublics {
   facebook: string | null
   whatsapp: string | null
   adhesions_ouvertes: boolean
+  /** Signature des cartes de membre */
+  nom_president: string | null
+  /** « 2026-2027 » */
+  annee_universitaire: string | null
 }
 
 export interface Parametres extends ParametresPublics {
   validation_demandes: boolean
   changement_mot_de_passe: boolean
   mot_de_passe_initial: string
-  prefixe_matricule: "filiere" | "aje"
   notif_evenement: boolean
   notif_actualite: boolean
   rappel_avant_evenement: boolean
   rappel_du_jour: boolean
   heure_rappel_du_jour: string
-  annee_universitaire: string | null
   rentree: string | null
   fin_annee: string | null
   duree_session_jours: number

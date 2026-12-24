@@ -15,7 +15,7 @@ import { actualites, archives, evenements, galerie, inscriptions, rappels, resso
 import { journal } from "./journal"
 import { membres } from "./membres"
 import { parametres } from "./parametres"
-import { espaces, horaires } from "./priere"
+import { espaces, horaires, signalements } from "./priere"
 import { push } from "./push"
 import { attributions, permissions, permissionsDesRoles, roles } from "./roles"
 import { statistiques } from "./statistiques"
@@ -35,6 +35,7 @@ export const api = {
   rappels,
   horaires,
   espaces,
+  signalements,
   roles,
   attributions,
   permissions,
@@ -49,5 +50,5 @@ export { ErreurApi, messageErreur } from "./erreurs"
 export { urlMedia } from "./media"
 export type { Identifiants, ModificationMembre, NouveauMembre, ResultatImport } from "./membres"
 export type { NouvelleInscription } from "./contenus"
-export type { EspacePriere, HorairesActuels, HorairesSaisis } from "./priere"
+export type { EspacePriere, HorairesActuels, HorairesSaisis, SignalementEspace } from "./priere"
 export type { StatistiquesBureau } from "./statistiques"

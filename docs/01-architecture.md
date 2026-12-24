@@ -21,7 +21,7 @@
 
 ## Flux d'authentification
 
-1. Un admin crée le membre (`POST /auth/admin/users/` ou import Excel). Le **matricule** est généré : 3 lettres de la filière + rang sur 3 chiffres + année sur 2 chiffres (ex. `INF00125`). Mot de passe par défaut `Etudiant123` (ou `default_password`).
+1. Un admin crée le membre (`POST /auth/admin/users/` ou import Excel). Le **matricule** est généré : `AJM-IUA` + année sur 2 chiffres + rang sur 4 chiffres, qui repart à 0001 chaque année (ex. `AJM-IUA-26-0315`). Il ne dépend pas de la filière, déjà sur la carte de membre. Un matricule supprimé n'est jamais réattribué. Mot de passe par défaut `Etudiant123` (ou `default_password`).
 2. Le membre se connecte : `POST /login/ {matricule, password}` → profil + `tokens.access` (15 min) + `tokens.refresh` (14 j, rotation + blacklist).
 3. Si `password_changed=false`, la réponse contient `password_change_required: true` → le front redirige vers `/authentification/change-password` (`POST /change-password/`).
 4. Le front stocke `access_token`, `refresh_token` et `user` dans **localStorage**. Le client HTTP (`lib/api/client.ts`) rejoue la requête après `POST /token/refresh/` en cas de 401 (un seul rafraîchissement partagé entre les requêtes simultanées) ; si ça échoue, il vide le stockage et émet `auth:logout`, et `AuthContext` redirige vers `/authentification/login`.

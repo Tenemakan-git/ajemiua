@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import type { Evenement, InscriptionEvenement } from "@/types"
 
 /** QR code dessiné en SVG (net à toutes les tailles, sans appel réseau) */
-export function CodeQr({ valeur, className }: { valeur: string; className?: string }) {
+export function CodeQr({ valeur, label, className }: { valeur: string; label?: string; className?: string }) {
   const { taille, chemin } = useMemo(() => {
     const qr = qrcode(0, "M")
     qr.addData(valeur)
@@ -24,7 +24,7 @@ export function CodeQr({ valeur, className }: { valeur: string; className?: stri
     <svg
       viewBox={`0 0 ${taille} ${taille}`}
       role="img"
-      aria-label={`QR code du billet ${valeur}`}
+      aria-label={label ?? `QR code du billet ${valeur}`}
       shapeRendering="crispEdges"
       className={cn("bg-white", className)}
     >

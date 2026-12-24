@@ -1,12 +1,19 @@
 "use client"
 
 import Image from "next/image"
-import { CalendarDays, CalendarPlus, Check, Clock, MapPin, Share2 } from "lucide-react"
+import { CalendarDays, CalendarPlus, Check, Clock, MapPin, Mic, Share2 } from "lucide-react"
 import { Bandeau } from "@/components/site/bandeau"
 import { BlocDate, Bouton, FilAriane } from "@/components/site/elements"
 import { useMaintenant } from "@/hooks/use-maintenant"
 import { dateLongue } from "@/lib/dates"
-import { debutEvenement, horaireEvenement, inscriptionImpossible, LIBELLE_INSCRIPTION_IMPOSSIBLE, placesRestantes } from "@/lib/evenements"
+import {
+  debutEvenement,
+  horaireEvenement,
+  inscriptionImpossible,
+  LIBELLE_INSCRIPTION_IMPOSSIBLE,
+  ouvertureInscriptions,
+  placesRestantes,
+} from "@/lib/evenements"
 import { PHOTOS } from "@/lib/site"
 import type { Evenement } from "@/types"
 import { imageEvenement } from "./outils"
@@ -77,7 +84,7 @@ export function ALaUne({
         <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
           <span className="inline-flex items-center gap-2 rounded-full bg-bleu-fonce px-3.5 py-2 font-bold">
             <span aria-hidden="true" className="size-2 rounded-full bg-white" />
-            Prochain événement
+            À la une
           </span>
           {e.type && <span className="rounded-full border border-white/30 px-3.5 py-2 font-semibold">{e.type}</span>}
         </div>
@@ -102,6 +109,12 @@ export function ALaUne({
               {e.lieu_nom}
             </span>
           )}
+          {e.intervenant && (
+            <span className="inline-flex items-center gap-2">
+              <Mic className="size-[18px]" aria-hidden="true" />
+              {e.intervenant}
+            </span>
+          )}
         </div>
         <CompteARebours date={debut} />
         <div className="mt-1 flex flex-wrap items-center gap-3">
@@ -118,6 +131,9 @@ export function ALaUne({
             <Bouton variante="blanc" taille="lg" className="min-h-[58px] px-[34px]" onClick={() => onInscrire(e)}>
               S’inscrire
             </Bouton>
+          )}
+          {inscriptionImpossible(e) === "bientot" && ouvertureInscriptions(e) && (
+            <span className="text-sm font-semibold text-menthe">{ouvertureInscriptions(e)}</span>
           )}
           {placesRestantes(e) && <span className="text-sm font-semibold text-menthe">{placesRestantes(e)}</span>}
           <Bouton variante="contourClair" className="min-h-[58px] px-6" onClick={() => onAgenda(e)}>
@@ -155,8 +171,10 @@ export function ALaUne({
           <div className="absolute bottom-[34px] left-0 flex items-center gap-3 rounded-[18px] bg-white py-3 pl-3 pr-[18px] text-encre shadow-[0_20px_44px_rgba(0,0,0,.3)] sm:left-[2%]">
             <BlocDate date={debut} />
             <span className="flex flex-col gap-0.5">
-              <span className="text-xs font-bold uppercase tracking-[.06em] text-surtitre">{e.type || "Événement"}</span>
-              <span className="max-w-[14em] truncate text-[15px] font-bold">{e.lieu_nom || horaireEvenement(e)}</span>
+              <span className="text-xs font-bold uppercase tracking-[.06em] text-surtitre">
+                {e.intervenant ? "Intervenant" : e.type || "Événement"}
+              </span>
+              <span className="max-w-[14em] truncate text-[15px] font-bold">{e.intervenant || e.lieu_nom || horaireEvenement(e)}</span>
             </span>
           </div>
         </div>

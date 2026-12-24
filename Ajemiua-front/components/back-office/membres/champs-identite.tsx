@@ -9,11 +9,15 @@ export interface Identite {
   prenom: string
   telephone: string
   filiere: string
+  niveau: string
   genre: string
   email: string
 }
 
-export const IDENTITE_VIDE: Identite = { nom: "", prenom: "", telephone: "", filiere: "", genre: "", email: "" }
+export const IDENTITE_VIDE: Identite = { nom: "", prenom: "", telephone: "", filiere: "", niveau: "", genre: "", email: "" }
+
+/** Niveaux proposés (le formulaire d'adhésion propose les mêmes) */
+export const NIVEAUX = ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2", "Doctorat"]
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -29,7 +33,7 @@ export function verifierIdentite(v: Identite): Partial<Record<keyof Identite, st
   return e
 }
 
-/** Nom, prénom, filière, téléphone, genre, e-mail : communs à la création et à la modification */
+/** Nom, prénom, filière, niveau, téléphone, genre, e-mail : communs à la création et à la modification */
 export function ChampsIdentite({
   valeurs,
   onChange,
@@ -60,7 +64,8 @@ export function ChampsIdentite({
           )}
         </Champ>
       </div>
-      <Champ label="Filière" requis erreur={erreurs.filiere} aide="Ses trois premières lettres commencent le matricule, sauf si les Paramètres prévoient « AJE + numéro ».">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
+      <Champ label="Filière" requis erreur={erreurs.filiere}>
         {(id) => (
           <>
             <input
@@ -82,6 +87,19 @@ export function ChampsIdentite({
           </>
         )}
       </Champ>
+        <Champ label="Niveau" aide="Sur la carte de membre.">
+          {(id) => (
+            <select id={id} className={CLASSE_SAISIE} value={valeurs.niveau} onChange={maj("niveau")} disabled={desactive}>
+              <option value="">Non précisé</option>
+              {(NIVEAUX.includes(valeurs.niveau) || !valeurs.niveau ? NIVEAUX : [valeurs.niveau, ...NIVEAUX]).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          )}
+        </Champ>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Champ label="Téléphone" requis erreur={erreurs.telephone}>
           {(id) => (

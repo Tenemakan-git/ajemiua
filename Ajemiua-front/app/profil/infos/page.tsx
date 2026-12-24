@@ -242,7 +242,9 @@ export default function MonProfil() {
         <Carte className="p-6 text-center sm:p-7">
           <PhotoProfil nom={nom} />
           <p className="mt-3.5 font-serif text-[26px] font-medium text-encre">{nom}</p>
-          {user.filiere && <p className="mt-1 text-sm text-gris">{user.filiere}</p>}
+          {(user.filiere || user.niveau) && (
+            <p className="mt-1 text-sm text-gris">{[user.filiere, user.niveau].filter(Boolean).join(" · ")}</p>
+          )}
           <div className="mt-3.5 flex flex-wrap justify-center gap-2">
             <Etiquette ton="ok" point>
               Compte actif
@@ -261,7 +263,7 @@ export default function MonProfil() {
               </div>
             ))}
           </dl>
-          <LienBouton href="/profil" variante="discret" taille="sm" className="mt-5 w-full">
+          <LienBouton href="/profil/carte" variante="discret" taille="sm" className="mt-5 w-full">
             <CreditCard className="size-4" strokeWidth={1.9} aria-hidden="true" />
             Voir ma carte de membre
           </LienBouton>

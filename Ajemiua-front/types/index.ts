@@ -7,6 +7,8 @@ export interface User {
   nom: string;
   prenom: string;
   filiere?: string;
+  /** Licence 1, Master 2… (affiché sur la carte de membre) */
+  niveau?: string | null;
   genre?: string;
   telephone: string;
   email?: string | null;
@@ -25,6 +27,8 @@ export interface User {
 export interface Role {
   id: number;
   type: string;
+  /** ce que fait le rôle, en une phrase */
+  description?: string | null;
   auteur_role?: number;
 }
 
@@ -65,6 +69,8 @@ export interface Actualite {
   statut?: "brouillon" | "publie";
   /** mise en ligne programmée (ISO) ; null = tout de suite */
   programme_le?: string | null;
+  /** dernier envoi de la notification aux membres (ISO) */
+  notifiee_le?: string | null;
   archived?: boolean;
   created_at?: string;
   user_display?: string;
@@ -122,6 +128,11 @@ export interface Evenement {
   places?: number | null
   places_restantes?: number | null
   inscriptions_ouvertes?: boolean
+  /** inscription (billet) | libre (entrée libre, sans inscription) */
+  mode_inscription?: "inscription" | "libre"
+  /** ouverture des inscriptions (ISO) ; avant : « Bientôt » */
+  ouverture_inscriptions?: string | null
+  intervenant?: string | null
   published_at?: string | null
   /** mise en ligne programmée (ISO) ; null = tout de suite */
   programme_le?: string | null
@@ -202,6 +213,11 @@ export interface Event {
 // RappelIslamique (correspond au modèle Django)
 export interface RappelIslamique {
   id: number;
+  titre?: string | null;
+  /** jour d'affichage (YYYY-MM-DD) ; null = à tour de rôle les jours sans rappel daté */
+  date_prevue?: string | null;
+  /** heure de la notification ce jour-là (HH:MM) ; null = heure des paramètres */
+  heure_notification?: string | null;
   contenu_arabe?: string;
   traduction?: string;
   type: string;
@@ -227,6 +243,8 @@ export interface RessourceIslamique {
   duree_secondes?: number | null;
   statut?: "brouillon" | "publie" | "archive";
   is_featured?: boolean;
+  /** ouvertures ou téléchargements depuis le site */
+  telechargements?: number;
   created_at?: string;
   updated_at?: string;
   user?: number | null;
@@ -277,6 +295,16 @@ export interface GalerieMedia {
   image?: string | null
   video?: string | null
   is_active?: boolean
+  /** Remises de diplômes, Conférences, Solidarité… */
+  categorie?: string | null
+  /** nom commun des médias d'un même événement */
+  album?: string | null
+  /** date de la prise de vue (YYYY-MM-DD) */
+  date_prise?: string | null
+  /** durée d'une vidéo, en secondes */
+  duree?: number | null
+  /** mis en avant sur le site (« Album à la une ») */
+  a_la_une?: boolean
   created_at?: string
   user?: number | null
 }
@@ -384,6 +412,8 @@ export interface PrayerTimeConfig {
   jumua?: string | null
   /** Prières pour lesquelles l'adhan est joué sur le site */
   adhan_prieres?: string[]
+  /** méthode de calcul des heures proposées : mwl | egypte | umm_al_qura */
+  methode_calcul?: string
   is_active: boolean
   created_at?: string
   updated_at?: string

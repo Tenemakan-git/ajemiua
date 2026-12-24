@@ -70,6 +70,9 @@ export const actualites = {
   ...actualitesCrud,
   /** Actualités publiées (sans les brouillons) */
   listerPublic: () => actualitesCrud.lister({ auth: "non" }),
+  /** Renvoie la notification aux membres (actualité en ligne) */
+  notifier: (id: number) =>
+    http.post<Actualite>(`/api/actualites/${id}/notifier/`, {}, { messageParDefaut: "La notification n'a pas pu partir." }),
 }
 
 /* ------------------------------------------------------------------ archives (archives:*) */
@@ -93,6 +96,9 @@ export const ressources = {
   /** Ressources publiées seulement */
   listerPublic: () => ressourcesCrud.lister({ auth: "non" }),
   detailPublic: (id: number) => ressourcesCrud.detail(id, { auth: "non" }),
+  /** Compte une ouverture ou un téléchargement depuis le site */
+  compterTelechargement: (id: number) =>
+    http.post<{ telechargements: number }>(`/api/ressourceislamique/${id}/telechargement/`, {}, { auth: "non" }),
 }
 
 /* ------------------------------------------------------------------ rappels */

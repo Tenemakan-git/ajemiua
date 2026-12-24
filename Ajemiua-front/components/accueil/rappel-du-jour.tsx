@@ -4,7 +4,7 @@ import { api } from "@/lib/api"
 import { useEffect, useState, type ReactNode } from "react"
 import { Bouton } from "@/components/site/elements"
 import { useMaintenant } from "@/hooks/use-maintenant"
-import { formater } from "@/lib/dates"
+import { formater, jourISO } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import type { RappelIslamique } from "@/types"
 
@@ -17,6 +17,21 @@ export interface Rappel {
   reference: string
   /** Nom de la sourate en arabe */
   sourate?: string
+  /** Jour d'affichage prévu par le bureau (YYYY-MM-DD) */
+  date?: string | null
+}
+
+/**
+ * Le rappel d'un jour, le même pour tout le monde : celui que le bureau a daté de ce jour,
+ * sinon, à tour de rôle, un de ceux sans date (tous s'il n'y en a pas).
+ */
+export function rappelPour(rappels: Rappel[], date: Date): Rappel {
+  const prevu = rappels.find((r) => r.date === jourISO(date))
+  if (prevu) return prevu
+  const sansDate = rappels.filter((r) => !r.date)
+  const liste = sansDate.length ? sansDate : rappels
+  const jour = Math.floor(date.getTime() / 86_400_000)
+  return liste[((jour % liste.length) + liste.length) % liste.length]
 }
 
 const CARTOUCHE: Record<Genre, string> = { verset: "قرآن كريم", hadith: "حديث شريف", doua: "دعاء" }
@@ -55,7 +70,7 @@ export const RAPPELS_DE_BASE: Rappel[] = [
 export function depuisApi(r: RappelIslamique): Rappel {
   const genre: Genre = r.type === "Hadith" ? "hadith" : r.type === "Verset Coranique" ? "verset" : "doua"
   const reference = genre === "hadith" && r.rapporter_par ? `Rapporté par ${r.rapporter_par}` : r.source || ""
-  return { genre, arabe: r.contenu_arabe || "", traduction: r.traduction || "", reference }
+  return { genre, arabe: r.contenu_arabe || "", traduction: r.traduction || "", reference, date: r.date_prevue }
 }
 
 /** Grain du papier, double filet doré et fleurons d'angle */
@@ -122,10 +137,8 @@ export function RappelDuJour() {
   }, [])
 
   // Un rappel par jour, le même pour tout le monde
-  const jour = maintenant ? Math.floor(maintenant.getTime() / 86_400_000) : 0
-  const index = (((jour - recul) % rappels.length) + rappels.length) % rappels.length
-  const rappel = rappels[index]
   const date = maintenant ? new Date(maintenant.getTime() - recul * 86_400_000) : null
+  const rappel = rappelPour(rappels, date ?? new Date(0))
   const longueur = rappel.arabe.length
 
   return (

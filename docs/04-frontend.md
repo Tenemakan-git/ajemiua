@@ -33,13 +33,25 @@ Stack : Next.js **14.2** (App Router), React 18, TypeScript (strict mais erreurs
 
 ### Espace membre
 
-Mon espace, pour tout membre connecté. `app/profil/layout.tsx` → `CoqueMembre` (`components/back-office/membre/coque-membre.tsx`) : garde (login, puis change-password), bandeau vert + onglets sur ordinateur, en-tête clair + barre de navigation fixée en bas sur téléphone (Accueil, Inscriptions, Prière → `/prayer-spaces`, Profil), lien « Espace bureau » si admin ou au moins une permission. `useEspaceMembre()` donne `user` et `estBureau` aux pages.
+Mon espace, pour tout membre connecté. `app/profil/layout.tsx` → `CoqueMembre` (`components/back-office/membre/coque-membre.tsx`) : garde (login, puis change-password), bandeau vert + onglets sur ordinateur, en-tête clair + bouton « Ma carte » dans l'en-tête et barre de navigation fixée en bas sur téléphone (Accueil, Événements, Prière → `/prayer-spaces`, Ressources → `/resources`, Profil), lien « Espace bureau » si admin ou au moins une permission. `useEspaceMembre()` donne `user` et `estBureau` aux pages.
 
 | Route | Contenu |
 |---|---|
-| `/profil` | carte de membre (nom, filière, matricule, date d'adhésion), prochaines inscriptions, prochaine prière / prières du jour, rappel du jour, accès rapides, contact du bureau |
+| `/profil` | prochaines inscriptions (bouton « Mon billet »), « Nouveau depuis ta dernière visite » (dernière actualité, ressource et médias de la galerie ; visite précédente gardée dans le navigateur), prochaine prière / prières du jour, rappel du jour, contact du bureau |
+| `/profil/carte` | carte de membre (`components/back-office/membre/carte-membre.tsx`, format carte bancaire) : onglet AJEMIUA, logo, drapeau, matricule, photo en arche, prénom, nom, sexe, filière, niveau, date d'adhésion, QR code du matricule (pointage à l'entrée), président et année universitaire (paramètres publics), téléphone. « Télécharger la carte » ouvre l'impression limitée à la carte (enregistrer en PDF) |
 | `/profil/evenements` | mes inscriptions À venir / Passés (`useMesInscriptions`). Pas d'annulation par le membre (l'API la réserve au bureau) : renvoi vers `/contact` |
-| `/profil/infos` | nom, prénom, téléphone modifiables (`api.auth.modifierProfil` → `PATCH /user/`) ; matricule, filière, genre en lecture seule ; mot de passe ; notifications push de l'appareil (`fcm_token`) |
+| `/profil/infos` | nom, prénom, téléphone modifiables (`api.auth.modifierProfil` → `PATCH /user/`) ; matricule, filière, genre en lecture seule ; lien « Voir ma carte de membre » ; mot de passe ; notifications push de l'appareil (`fcm_token`) |
+
+**Écrans de la maquette ajoutés le 24/12/2026** :
+- Événements (site) : états « Entrée libre » et « Bientôt » (`inscriptionImpossible` dans `lib/evenements.ts`), intervenant sur la carte, le détail et l'événement à la une, recherche par intervenant. Bureau : onglets À venir / Passés / Brouillons / Archivés, type en étiquette. Le formulaire d'événement ne propose pas encore ces champs (choix A ou D de la maquette en attente).
+- Actualités (bureau) : « Catégorie » (Annonce, Solidarité, Pratique, Vie associative), durées Toujours / 1 semaine / 1 mois, bloc « Envoyer une notification aux membres » (renvoi possible).
+- Rappels (bureau) : onglets Calendrier / À tour de rôle / Passés, « Ajouter un jour », champs Titre, Afficher le, Heure de la notification. L'accueil et Mon espace prennent le rappel daté du jour (`rappelPour`).
+- Prière (bureau) : méthode de calcul et bouton « Calculer les heures » (`calculerHoraires` dans `lib/prayer/horaires.ts`), bandeau des signalements reçus. Site : « Signaler un espace » ouvre un formulaire (`components/prieres/signaler-espace.tsx`).
+- Galerie : catégories en filtres, album à la une, section « Les albums », statistiques (photos, vidéos, albums, premier album), durée des vidéos (lue par le navigateur à l'envoi). Bureau : catégorie, date, album (= titre commun à l'envoi), « Mettre à la une ».
+- Ressources : filtres par format, tri « Plus téléchargés », nombre de téléchargements (compté à l'ouverture). Bureau : colonne Téléchargements.
+- Membres : « Changer le rôle… » sur la sélection (remplace les rôles). Rôles : description. Archives : nombres dans les onglets.
+- Connexion : « Rester connecté sur cet appareil » ; décoché, la session est en `sessionStorage` (`lib/api/jetons.ts`).
+
 
 Absents faute d'API : photo du membre, QR code / billet, présence aux événements, e-mail.
 

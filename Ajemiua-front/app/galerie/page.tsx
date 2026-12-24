@@ -2,15 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Image from "next/image"
-import { ChevronDown, Image as IconeImage, Play, Search, Video } from "lucide-react"
+import { ChevronDown, Image as IconeImage, Play, Search, Video, X } from "lucide-react"
 import { Footer } from "@/components/layout/footer"
 import { Header } from "@/components/layout/header"
-import { chargerGalerie, sourceMedia } from "@/components/galerie/outils"
+import { albumsDe, chargerGalerie, dateMedia, dureeVideo, sourceMedia, type Album } from "@/components/galerie/outils"
 import { Visionneuse } from "@/components/galerie/visionneuse"
 import { Bouton, FilAriane, Message, NoteExemple, Surtitre } from "@/components/site/elements"
 import { useDonnees } from "@/hooks/use-donnees"
 import { useToast } from "@/hooks/use-toast"
-import { dateCourte, dateLongue } from "@/lib/dates"
+import { dateCourte, dateLongue, formater } from "@/lib/dates"
 import { GALERIE_EXEMPLE } from "@/lib/exemples"
 import { PHOTOS } from "@/lib/site"
 import { cn } from "@/lib/utils"
@@ -50,21 +50,39 @@ export default function GaleriePage() {
   const [rechercheOuverte, setRechercheOuverte] = useState(false)
   const [visibles, setVisibles] = useState(PAR_PAGE)
   const [ouvert, setOuvert] = useState<number | null>(null)
+  const [categorie, setCategorie] = useState<string | null>(null)
+  const [album, setAlbum] = useState<string | null>(null)
+  const [tousLesAlbums, setTousLesAlbums] = useState(false)
 
   const photos = donnees.filter((m) => m.type === "photo")
   const videos = donnees.filter((m) => m.type === "video")
+  const albums = useMemo(() => albumsDe(donnees), [donnees])
+  const categories = useMemo(
+    () => [...new Set(donnees.map((m) => m.categorie?.trim()).filter((c): c is string => !!c))],
+    [donnees],
+  )
 
   const liste = useMemo(() => {
     const q = normaliser(recherche.trim())
     const res = donnees.filter(
       (m) =>
         (filtre === "tout" || m.type === filtre) &&
-        (!q || normaliser([m.titre, m.description].filter(Boolean).join(" ")).includes(q)),
+        (!categorie || m.categorie === categorie) &&
+        (!album || m.album?.trim() === album) &&
+        (!q || normaliser([m.titre, m.description, m.album, m.categorie].filter(Boolean).join(" ")).includes(q)),
     )
-    return tri === "recents" ? res : [...res].reverse()
-  }, [donnees, filtre, recherche, tri])
+    const parDate = [...res].sort((a, b) => dateMedia(b).localeCompare(dateMedia(a)) || b.id - a.id)
+    return tri === "recents" ? parDate : parDate.reverse()
+  }, [donnees, filtre, categorie, album, recherche, tri])
 
-  useEffect(() => setVisibles(PAR_PAGE), [filtre, recherche, tri])
+  useEffect(() => setVisibles(PAR_PAGE), [filtre, categorie, album, recherche, tri])
+
+  const ouvrirAlbum = (a: Album) => {
+    setAlbum(a.nom)
+    setCategorie(null)
+    setFiltre("tout")
+    document.getElementById("toutes-les-photos")?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   // La visionneuse parcourt la liste affichée (filtres compris)
   const [parcours, setParcours] = useState<GalerieMedia[]>([])
@@ -116,18 +134,25 @@ export default function GaleriePage() {
     PHOTOS.soeursSourires,
   ]
 
-  const une = photos.slice(0, 4)
+  // Album à la une : celui que le bureau a mis en avant, sinon le plus récent
+  const albumUne = albums.find((a) => a.aLaUne) ?? albums[0]
+  const photosUne = albumUne && albumUne.photos >= 4 ? albumUne.medias.filter((m) => m.type === "photo") : photos
+  const une = photosUne.slice(0, 4)
   const premiere = une[0]
-  const autres = photos.length - 3
+  const autres = photosUne.length - 3
+  const premierAlbum = albums.at(-1)?.date.slice(0, 4)
 
-  const stats = (
+  const stats: (readonly [string, string])[] = (
     [
       [photos.length, photos.length > 1 ? "photos" : "photo"],
       [videos.length, videos.length > 1 ? "vidéos" : "vidéo"],
+      [albums.length, albums.length > 1 ? "albums" : "album"],
     ] as const
   )
     .filter(([n]) => n > 0)
-    .map(([n, libelle]) => [nombre(n), libelle] as const)
+    .map(([n, libelle]): readonly [string, string] => [nombre(n), libelle])
+  if (premierAlbum) stats.push([premierAlbum, "premier album"])
+  const albumsAffiches = tousLesAlbums ? albums : albums.slice(0, 4)
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-encre">
@@ -195,6 +220,35 @@ export default function GaleriePage() {
                 </button>
               ))}
             </div>
+            {(categories.length > 0 || album) && (
+              <div role="group" aria-label="Catégorie" className="flex min-w-0 flex-[1_1_100%] flex-wrap gap-2 lg:order-last">
+                {album ? (
+                  <button
+                    type="button"
+                    onClick={() => setAlbum(null)}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-vert px-3.5 text-sm font-bold text-white"
+                  >
+                    Album : {album}
+                    <X className="size-4" aria-label="Retirer le filtre" />
+                  </button>
+                ) : (
+                  [null, ...categories].map((c) => (
+                    <button
+                      key={c ?? "toutes"}
+                      type="button"
+                      aria-pressed={categorie === c}
+                      onClick={() => setCategorie(c)}
+                      className={cn(
+                        "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm transition-colors",
+                        categorie === c ? "border-vert bg-vert font-bold text-white" : "border-bordure font-semibold text-[#2F4A3D] hover:border-vert",
+                      )}
+                    >
+                      {c ?? "Toutes"}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
             <div className="flex items-center gap-2.5">
               {rechercheOuverte ? (
                 <label className="flex min-h-11 w-[min(70vw,280px)] items-center gap-2 rounded-full border border-bordure px-4 focus-within:border-bleu-fonce">
@@ -237,25 +291,43 @@ export default function GaleriePage() {
         </div>
 
         {/* À la une : les dernières photos */}
-        {filtre !== "video" && !recherche && une.length >= 4 && premiere && (
+        {filtre !== "video" && !recherche && !categorie && !album && une.length >= 4 && premiere && (
           <section className="px-5 pb-8 pt-16 sm:px-10 sm:pt-[70px]">
             <div className="mx-auto flex max-w-[1200px] flex-col gap-[26px]">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="flex flex-col gap-3">
-                  <Surtitre>À la une</Surtitre>
-                  <h2 className="font-serif text-[36px] font-medium leading-[1.05] text-vert sm:text-[46px]">{premiere.titre}</h2>
-                  {premiere.created_at && (
-                    <span className="text-base text-[#4A6357]">Ajoutée le {dateLongue(premiere.created_at).toLowerCase()}</span>
+                  <Surtitre>{albumUne && photosUne !== photos ? "Album à la une" : "À la une"}</Surtitre>
+                  <h2 className="font-serif text-[36px] font-medium leading-[1.05] text-vert sm:text-[46px]">
+                    {albumUne && photosUne !== photos ? albumUne.nom : premiere.titre}
+                  </h2>
+                  {albumUne && photosUne !== photos ? (
+                    <span className="text-base text-[#4A6357]">
+                      {[
+                        formater(`${albumUne.date}T12:00:00Z`, { day: "numeric", month: "long", year: "numeric" }),
+                        `${albumUne.photos} photo${albumUne.photos > 1 ? "s" : ""}`,
+                        albumUne.videos ? `${albumUne.videos} vidéo${albumUne.videos > 1 ? "s" : ""}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  ) : (
+                    premiere.created_at && (
+                      <span className="text-base text-[#4A6357]">Ajoutée le {dateLongue(premiere.created_at).toLowerCase()}</span>
+                    )
                   )}
                 </div>
-                <Bouton onClick={() => ouvrir(photos, premiere)}>Voir en grand</Bouton>
+                {albumUne && photosUne !== photos ? (
+                  <Bouton onClick={() => ouvrirAlbum(albumUne)}>Ouvrir l’album</Bouton>
+                ) : (
+                  <Bouton onClick={() => ouvrir(photos, premiere)}>Voir en grand</Bouton>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3.5 md:h-[574px] md:grid-cols-[1.5fr_1fr_1fr] md:grid-rows-2">
                 {une.map((m, i) => (
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => ouvrir(photos, m)}
+                    onClick={() => ouvrir(photosUne, m)}
                     aria-label={i === 3 && autres > 1 ? `Voir les ${autres} autres photos` : `Voir « ${m.titre} »`}
                     className={cn(
                       "group relative overflow-hidden",
@@ -290,12 +362,12 @@ export default function GaleriePage() {
         )}
 
         {/* Toutes les photos et vidéos */}
-        <section className="px-5 pb-24 pt-14 sm:px-10 sm:pb-[110px] sm:pt-[60px]">
+        <section id="toutes-les-photos" className="scroll-mt-24 px-5 pb-24 pt-14 sm:px-10 sm:pb-[110px] sm:pt-[60px]">
           <div className="mx-auto flex max-w-[1200px] flex-col gap-[26px]">
             <div className="flex flex-col gap-3">
-              <Surtitre>Récemment ajoutées</Surtitre>
+              <Surtitre>{album ? "Album" : "Récemment ajoutées"}</Surtitre>
               <h2 className="font-serif text-[36px] font-medium leading-[1.05] text-vert sm:text-[44px]">
-                Toutes les photos et vidéos
+                {album ?? "Toutes les photos et vidéos"}
               </h2>
             </div>
 
@@ -333,12 +405,17 @@ export default function GaleriePage() {
                           <Play className="ml-0.5 size-6 fill-current" aria-hidden="true" />
                         </span>
                       )}
+                      {m.type === "video" && dureeVideo(m.duree) && (
+                        <span className="absolute right-3.5 top-3.5 rounded-full bg-[rgba(8,48,31,.82)] px-2.5 py-1 text-xs font-bold">
+                          {dureeVideo(m.duree)}
+                        </span>
+                      )}
                       <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-[linear-gradient(180deg,rgba(8,48,31,0),rgba(8,48,31,.92)_60%)] px-[18px] pb-4 pt-10">
                         <span className="text-xs font-bold uppercase tracking-[.1em] opacity-85">
-                          {m.type === "video" ? "Vidéo" : "Photo"}
+                          {m.categorie || (m.type === "video" ? "Vidéo" : "Photo")}
                         </span>
                         <span className="line-clamp-2 font-serif text-[19px] leading-[1.2]">{m.titre}</span>
-                        {m.created_at && <span className="text-[13px] text-menthe">{dateCourte(m.created_at)}</span>}
+                        {dateMedia(m) && <span className="text-[13px] text-menthe">{dateCourte(`${dateMedia(m)}T12:00:00Z`)}</span>}
                       </span>
                     </button>
                   </li>
@@ -355,6 +432,45 @@ export default function GaleriePage() {
             <NoteExemple visible={exemple} />
           </div>
         </section>
+
+        {/* Albums, par événement */}
+        {!chargement && albums.length > 0 && (
+          <section className="bg-[#F3F7F4] px-5 py-20 sm:px-10 sm:py-24">
+            <div className="mx-auto flex max-w-[1200px] flex-col gap-[26px]">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex flex-col gap-3">
+                  <Surtitre>Par événement</Surtitre>
+                  <h2 className="font-serif text-[36px] font-medium leading-[1.05] text-vert sm:text-[44px]">Les albums</h2>
+                </div>
+                {albums.length > 4 && (
+                  <Bouton variante="contour" onClick={() => setTousLesAlbums((t) => !t)}>
+                    {tousLesAlbums ? "Voir moins d’albums" : `Voir les ${albums.length} albums`}
+                  </Bouton>
+                )}
+              </div>
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5">
+                {albumsAffiches.map((a) => (
+                  <li key={a.nom}>
+                    <button type="button" onClick={() => ouvrirAlbum(a)} className="group flex w-full flex-col gap-3 text-left">
+                      <span className="relative block aspect-[4/3] overflow-hidden rounded-[22px] bg-vert">
+                        <Vignette media={a.couverture} sizes="(min-width: 1024px) 280px, 50vw" className="transition-transform duration-500 group-hover:scale-[1.04]" />
+                        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-vert">
+                          {[a.photos ? `${a.photos} photo${a.photos > 1 ? "s" : ""}` : "", a.videos ? `${a.videos} vidéo${a.videos > 1 ? "s" : ""}` : ""]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </span>
+                      <span className="flex flex-col gap-0.5 px-1">
+                        <span className="font-serif text-[21px] leading-[1.2] text-encre group-hover:text-vert">{a.nom}</span>
+                        {a.date && <span className="text-[13px] text-gris">{dateCourte(`${a.date}T12:00:00Z`)}</span>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
       </main>
       <Footer />
 

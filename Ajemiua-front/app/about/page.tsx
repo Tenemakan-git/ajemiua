@@ -136,17 +136,11 @@ export default function AboutPage() {
             texte="Trois engagements guident chacune de nos actions, du premier jour de l’étudiant à l’IUA jusqu’à sa remise de diplôme."
           />
           <div className="flex flex-wrap gap-12">
-            {ENGAGEMENTS.map(({ titre, texte }, i) => (
+            {ENGAGEMENTS.map(({ titre, texte }) => (
               <div
                 key={titre}
-                className={cn(
-                  "flex min-w-0 flex-[1_1_min(100%,300px)] flex-col gap-4 border-t-2 pt-[26px]",
-                  i === 0 ? "border-bleu" : "border-bordure",
-                )}
+                className="flex min-w-0 flex-[1_1_min(100%,300px)] flex-col gap-4 border-t-2 border-bleu pt-[26px]"
               >
-                <span className={cn("font-serif text-[64px] leading-[.9]", i === 0 ? "text-bleu-fonce" : "text-[#6E9884]")}>
-                  0{i + 1}
-                </span>
                 <h3 className="font-serif text-[30px] font-medium text-vert">{titre}</h3>
                 <p className="text-base leading-[1.75] text-texte">{texte}</p>
               </div>

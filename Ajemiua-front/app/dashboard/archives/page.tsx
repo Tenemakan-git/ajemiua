@@ -25,7 +25,7 @@ import {
   Vide,
   type Colonne,
 } from "@/components/back-office/ui"
-import { useChargement } from "@/hooks/use-chargement"
+import { useChargement, type Chargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { dateCourte } from "@/lib/dates"
 import { debutEvenement, estPasse } from "@/lib/evenements"
@@ -41,11 +41,14 @@ const contient = (texte: string, q: string) => texte.toLowerCase().includes(q.tr
 
 /* ------------------------------------------------------------------ actualités archivées */
 
-function ActualitesArchivees({ recherche }: { recherche: string }) {
+const actualiteArchivee = (a: Actualite) => !!a.archived
+const evenementPasse = (e: Evenement) => e.statut !== "brouillon" && (e.statut === "archive" || estPasse(e))
+
+function ActualitesArchivees({ recherche, etat }: { recherche: string; etat: Chargement<Actualite[]> }) {
   const { can } = usePermissions()
   const { executer, enCours } = useActionContenu()
-  const { donnees, chargement, erreur, recharger, setDonnees } = useChargement<Actualite[]>(() => api.actualites.lister(), [])
-  const archivees = donnees.filter((a) => a.archived && contient(a.titre, recherche))
+  const { donnees, chargement, erreur, recharger, setDonnees } = etat
+  const archivees = donnees.filter((a) => actualiteArchivee(a) && contient(a.titre, recherche))
 
   const remettre = async (a: Actualite) => {
     const fd = new FormData()
@@ -87,12 +90,12 @@ function ActualitesArchivees({ recherche }: { recherche: string }) {
 
 /* ------------------------------------------------------------------ événements passés */
 
-function EvenementsPasses({ recherche }: { recherche: string }) {
-  const { donnees, chargement, erreur, recharger } = useChargement<Evenement[]>(() => api.evenements.lister(), [])
+function EvenementsPasses({ recherche, etat }: { recherche: string; etat: Chargement<Evenement[]> }) {
+  const { donnees, chargement, erreur, recharger } = etat
   const passes = useMemo(
     () =>
       donnees
-        .filter((e) => e.statut !== "brouillon" && (e.statut === "archive" || estPasse(e)) && contient(e.titre, recherche))
+        .filter((e) => evenementPasse(e) && contient(e.titre, recherche))
         .sort((a, b) => debutEvenement(b).localeCompare(debutEvenement(a))),
     [donnees, recherche],
   )
@@ -233,13 +236,14 @@ function PanneauDocument({
   )
 }
 
-function DocumentsArchive({ recherche, panneau, setPanneau }: {
+function DocumentsArchive({ recherche, panneau, setPanneau, etat }: {
   recherche: string
   panneau: Archive | "nouveau" | null
   setPanneau: (p: Archive | "nouveau" | null) => void
+  etat: Chargement<Archive[]>
 }) {
   const { can } = usePermissions()
-  const { donnees, chargement, erreur, recharger, setDonnees } = useChargement<Archive[]>(() => api.archives.lister(), [])
+  const { donnees, chargement, erreur, recharger, setDonnees } = etat
   const visibles = donnees.filter((a) => contient(`${a.titre} ${a.type} ${a.contenu}`, recherche))
   const suppression = useSuppression<Archive>({
     supprimer: (cibles) => Promise.all(cibles.map((a) => api.archives.supprimer(a.id))),
@@ -314,10 +318,41 @@ export default function PageArchives() {
   const [recherche, setRecherche] = useState("")
   const [panneau, setPanneau] = useState<Archive | "nouveau" | null>(null)
 
+  const lectureActualites = can("news:read")
+  const lectureEvenements = can("events:read")
+  // Chargées ici pour afficher le nombre de chaque onglet
+  const documents = useChargement<Archive[]>(() => api.archives.lister(), [])
+  const actualites = useChargement<Actualite[]>(
+    () => (lectureActualites ? api.actualites.lister() : Promise.resolve([])),
+    [],
+    [lectureActualites],
+  )
+  const evenements = useChargement<Evenement[]>(
+    () => (lectureEvenements ? api.evenements.lister() : Promise.resolve([])),
+    [],
+    [lectureEvenements],
+  )
+
   const onglets = [
-    { cle: "documents" as const, label: "Documents" },
-    ...(can("news:read") ? [{ cle: "actualites" as const, label: "Actualités archivées" }] : []),
-    ...(can("events:read") ? [{ cle: "evenements" as const, label: "Événements passés" }] : []),
+    { cle: "documents" as const, label: "Documents", nombre: documents.chargement ? undefined : documents.donnees.length },
+    ...(lectureActualites
+      ? [
+          {
+            cle: "actualites" as const,
+            label: "Actualités archivées",
+            nombre: actualites.chargement ? undefined : actualites.donnees.filter(actualiteArchivee).length,
+          },
+        ]
+      : []),
+    ...(lectureEvenements
+      ? [
+          {
+            cle: "evenements" as const,
+            label: "Événements passés",
+            nombre: evenements.chargement ? undefined : evenements.donnees.filter(evenementPasse).length,
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -325,7 +360,7 @@ export default function PageArchives() {
       codeLecture="archives:read"
       surtitre="Réglages"
       titre="Archives"
-      sousTitre="Ce que l'association a publié, vécu et consigné."
+      sousTitre="Ce que l'association a publié, vécu et consigné : comptes rendus, bilans, actualités retirées et événements passés."
       actions={
         can("archives:create") && (
           <Bouton
@@ -346,9 +381,9 @@ export default function PageArchives() {
           <Onglets label="Type d'archive" actif={vue} onChange={setVue} onglets={onglets} />
           <Recherche valeur={recherche} onChange={setRecherche} placeholder="Rechercher dans les archives" className="w-full sm:w-[300px]" />
         </div>
-        {vue === "documents" && <DocumentsArchive recherche={recherche} panneau={panneau} setPanneau={setPanneau} />}
-        {vue === "actualites" && <ActualitesArchivees recherche={recherche} />}
-        {vue === "evenements" && <EvenementsPasses recherche={recherche} />}
+        {vue === "documents" && <DocumentsArchive recherche={recherche} panneau={panneau} setPanneau={setPanneau} etat={documents} />}
+        {vue === "actualites" && <ActualitesArchivees recherche={recherche} etat={actualites} />}
+        {vue === "evenements" && <EvenementsPasses recherche={recherche} etat={evenements} />}
       </Carte>
     </PageContenus>
   )

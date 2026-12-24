@@ -191,6 +191,31 @@ function ActionsRapides() {
   )
 }
 
+/** Toutes les inscriptions en CSV (ouvrable dans Excel) : événement, nom, contact, présence */
+function exporterInscriptions(liste: InscriptionEvenement[], titres: Map<number, string>) {
+  const cellule = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
+  const lignes = [
+    ["Événement", "Nom", "Matricule", "Téléphone", "E-mail", "Billet", "Présence", "Inscrit le"],
+    ...liste.map((i) => [
+      titres.get(i.evenement) ?? i.evenement,
+      i.user_display || i.nom_complet || "Invité",
+      i.user_matricule ?? "",
+      i.user_telephone || i.telephone || "",
+      i.email ?? "",
+      i.code ?? "",
+      i.presence === "present" ? "Présent" : i.presence === "absent" ? "Absent" : "",
+      i.created_at ? new Date(i.created_at).toLocaleString("fr-FR") : "",
+    ]),
+  ]
+  const contenu = "\ufeff" + lignes.map((l) => l.map(cellule).join(";")).join("\r\n")
+  const url = URL.createObjectURL(new Blob([contenu], { type: "text/csv;charset=utf-8" }))
+  const lien = document.createElement("a")
+  lien.href = url
+  lien.download = `inscriptions-${new Date().toISOString().slice(0, 10)}.csv`
+  lien.click()
+  URL.revokeObjectURL(url)
+}
+
 function DernieresInscriptions({ evenements }: { evenements: Evenement[] }) {
   const { donnees, chargement, erreur, recharger } = useChargement<InscriptionEvenement[]>(
     () => api.inscriptions.lister(),
@@ -202,7 +227,16 @@ function DernieresInscriptions({ evenements }: { evenements: Evenement[] }) {
     .slice(0, 5)
   return (
     <Carte className="flex flex-col gap-1.5 p-6">
-      <TitreCarte titre="Dernières inscriptions" />
+      <TitreCarte
+        titre="Dernières inscriptions"
+        action={
+          donnees.length > 0 && (
+            <button type="button" onClick={() => exporterInscriptions(donnees, titres)} className="text-sm font-bold text-vert hover:text-surtitre">
+              Exporter (CSV)
+            </button>
+          )
+        }
+      />
       {erreur ? (
         <MessageErreur onReessayer={recharger}>{erreur}</MessageErreur>
       ) : chargement ? (

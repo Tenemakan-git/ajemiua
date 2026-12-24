@@ -28,30 +28,29 @@ import { cn } from "@/lib/utils"
 type Rubrique = "association" | "adhesions" | "notifications" | "annee" | "securite"
 
 /** Une seule rubrique à l'écran. `champs` sert à signaler les changements et à ouvrir celle qui a une erreur. */
-const RUBRIQUES: { cle: Rubrique; label: string; champs: (keyof Parametres)[] }[] = [
+const RUBRIQUES: { cle: Rubrique; label: string; detail: string; champs: (keyof Parametres)[] }[] = [
   {
     cle: "association",
-    label: "Association",
-    champs: ["nom_complet", "sigle", "email_contact", "telephone", "adresse", "facebook", "whatsapp"],
+    label: "Association", detail: "Coordonnées publiques",
+    champs: ["nom_complet", "sigle", "email_contact", "telephone", "adresse", "facebook", "whatsapp", "nom_president"],
   },
   {
     cle: "adhesions",
-    label: "Adhésions",
+    label: "Adhésions", detail: "Comptes des membres",
     champs: [
       "adhesions_ouvertes",
       "validation_demandes",
       "changement_mot_de_passe",
       "mot_de_passe_initial",
-      "prefixe_matricule",
     ],
   },
   {
     cle: "notifications",
-    label: "Notifications",
+    label: "Notifications", detail: "Envois automatiques",
     champs: ["notif_evenement", "notif_actualite", "rappel_avant_evenement", "rappel_du_jour", "heure_rappel_du_jour"],
   },
-  { cle: "annee", label: "Année universitaire", champs: ["annee_universitaire", "rentree", "fin_annee"] },
-  { cle: "securite", label: "Sécurité", champs: ["duree_session_jours", "tentatives_max", "duree_blocage_minutes"] },
+  { cle: "annee", label: "Année universitaire", detail: "Calendrier", champs: ["annee_universitaire", "rentree", "fin_annee"] },
+  { cle: "securite", label: "Sécurité", detail: "Sessions et accès", champs: ["duree_session_jours", "tentatives_max", "duree_blocage_minutes"] },
 ]
 
 const CLES = RUBRIQUES.map((r) => r.cle)
@@ -185,7 +184,11 @@ export default function PageParametres() {
   const choixSession = [...new Set([30, 7, 1, f.duree_session_jours])]
 
   return (
-    <PageBureau surtitre="Réglages" titre="Paramètres">
+    <PageBureau
+      surtitre="Réglages"
+      titre="Paramètres"
+      sousTitre="Les réglages de l'association, des adhésions et des notifications. Réservé aux membres du bureau qui ont le droit « Paramètres · modifier »."
+    >
       {!peutModifier && (
         <p className="rounded-2xl bg-bleu-pale px-4 py-3 text-sm text-surtitre">
           Lecture seule : ton rôle ne permet pas de modifier les paramètres.
@@ -205,11 +208,14 @@ export default function PageParametres() {
               aria-current={x.cle === rubrique ? "page" : undefined}
               onClick={() => ouvrir(x.cle)}
               className={cn(
-                "flex min-h-[42px] items-center justify-between gap-2 rounded-xl px-3.5 text-left text-sm font-semibold transition-colors",
+                "flex min-h-[52px] items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-sm font-semibold transition-colors",
                 x.cle === rubrique ? "bg-[#E2F3EA] text-vert" : "text-texte hover:bg-brume hover:text-vert",
               )}
             >
-              {x.label}
+              <span className="flex flex-col">
+                {x.label}
+                <span className="text-xs font-medium text-gris">{x.detail}</span>
+              </span>
               {estModifiee(x.champs) && (
                 <span className="size-2 flex-none rounded-full bg-bleu-fonce">
                   <span className="sr-only">(modifications non enregistrées)</span>
@@ -242,7 +248,10 @@ export default function PageParametres() {
                   {texte("sigle", "Sigle", { maxLength: 20 })}
                   {texte("telephone", "Téléphone", { type: "tel", maxLength: 30 })}
                 </div>
-                {texte("adresse", "Adresse", { maxLength: 255 })}
+                <div className={GRILLE}>
+                  {texte("adresse", "Adresse", { maxLength: 255 })}
+                  {texte("nom_president", "Président (signature des cartes)", { maxLength: 60, placeholder: "I. Ouattara" })}
+                </div>
                 <div className="grid grid-cols-2 gap-4">
                   {texte("facebook", "Page Facebook", { maxLength: 255, placeholder: "facebook.com/…" })}
                   {texte("whatsapp", "Lien WhatsApp", { maxLength: 255, placeholder: "chat.whatsapp.com/…" })}
@@ -275,20 +284,6 @@ export default function PageParametres() {
                     { maxLength: 64, autoComplete: "off" },
                     "Donné aux nouveaux membres et après une réinitialisation.",
                   )}
-                  <Champ label="Préfixe du matricule" aide="Pour les prochains comptes seulement.">
-                    {(id) => (
-                      <select
-                        id={id}
-                        className={CLASSE_SAISIE}
-                        value={f.prefixe_matricule}
-                        onChange={(e) => maj("prefixe_matricule", e.target.value as Parametres["prefixe_matricule"])}
-                        disabled={fige}
-                      >
-                        <option value="filiere">Selon la filière (INF, DRO, GES…)</option>
-                        <option value="aje">AJE + numéro</option>
-                      </select>
-                    )}
-                  </Champ>
                 </div>
               </>
             )}

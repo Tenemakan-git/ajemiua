@@ -60,6 +60,7 @@ export function PanneauCreation({
         prenom: valeurs.prenom.trim(),
         telephone: valeurs.telephone.trim(),
         filiere: valeurs.filiere.trim(),
+        niveau: valeurs.niveau || null,
         genre: valeurs.genre as "M" | "F",
         email: valeurs.email.trim() || null,
         ...(matricule.trim() ? { matricule: matricule.trim() } : {}),
@@ -122,7 +123,7 @@ export function PanneauCreation({
       ) : (
         <>
           <ChampsIdentite valeurs={valeurs} onChange={setValeurs} erreurs={erreurs} filieres={filieres} desactive={envoi} />
-          <Champ label="Matricule" aide="Facultatif : laissez vide pour le générer à partir de la filière.">
+          <Champ label="Matricule" aide="Facultatif : laissez vide pour le générer (AJM-IUA-26-0001…).">
             {(id) => (
               <input
                 id={id}

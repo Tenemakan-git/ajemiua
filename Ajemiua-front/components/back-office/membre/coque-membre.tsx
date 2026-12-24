@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, type ReactNode } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { CalendarCheck, Clock, House, LayoutDashboard, LogOut, UserRound, type LucideIcon } from "lucide-react"
+import { BookOpen, CalendarCheck, Clock, CreditCard, House, LayoutDashboard, LogOut, UserRound, type LucideIcon } from "lucide-react"
 import { useAuth } from "@/contexts/AuthContext"
 import { usePermissions } from "@/hooks/use-permissions"
 import { LOGO, NAVIGATION } from "@/lib/site"
@@ -46,16 +46,18 @@ interface EntreeMembre {
 
 const ONGLETS: EntreeMembre[] = [
   { label: "Mon espace", court: "Accueil", href: "/profil", icone: House },
-  { label: "Mes événements", court: "Inscriptions", href: "/profil/evenements", icone: CalendarCheck },
+  { label: "Ma carte", court: "Ma carte", href: "/profil/carte", icone: CreditCard },
+  { label: "Mes événements", court: "Événements", href: "/profil/evenements", icone: CalendarCheck },
   { label: "Mon profil", court: "Profil", href: "/profil/infos", icone: UserRound },
 ]
 
-/** Barre du bas : les onglets, plus la page publique des horaires de prière */
+/** Barre du bas (téléphone) : Ma carte est dans l'en-tête ; on y ajoute la prière et la bibliothèque */
 const BARRE_BAS: EntreeMembre[] = [
   ONGLETS[0],
-  ONGLETS[1],
-  { label: "Prière", court: "Prière", href: "/prayer-spaces", icone: Clock },
   ONGLETS[2],
+  { label: "Prière", court: "Prière", href: "/prayer-spaces", icone: Clock },
+  { label: "Ressources", court: "Ressources", href: "/resources", icone: BookOpen },
+  ONGLETS[3],
 ]
 
 const estActif = (chemin: string, href: string) => (href === "/profil" ? chemin === href : chemin.startsWith(href))
@@ -136,13 +138,20 @@ function EnteteTelephone({ estBureau, onDeconnexion }: { estBureau: boolean; onD
         <span className="font-bold tracking-[.08em] text-vert">AJEMIUA</span>
       </Link>
       <div className="ml-auto flex items-center gap-2">
+        <Link
+          href="/profil/carte"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-vert px-3.5 text-[13px] font-bold text-white"
+        >
+          <CreditCard className="size-4" strokeWidth={1.9} aria-hidden="true" />
+          Ma carte
+        </Link>
         {estBureau && (
           <Link
             href="/dashboard"
             className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-bordure px-3.5 text-[13px] font-bold text-vert"
           >
             <LayoutDashboard className="size-4" strokeWidth={1.9} aria-hidden="true" />
-            Espace bureau
+            <span className="sr-only sm:not-sr-only">Espace bureau</span>
           </Link>
         )}
         <button
@@ -175,7 +184,7 @@ function BarreDuBas() {
             href={href}
             aria-current={on ? "page" : undefined}
             className={cn(
-              "flex min-h-12 min-w-[68px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold",
+              "flex min-h-12 min-w-[60px] flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold",
               on ? "text-vert" : "text-[#6B7A72]",
             )}
           >

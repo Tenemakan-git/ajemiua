@@ -85,7 +85,7 @@ export default function EvenementsPage() {
       const l = normaliser(lieu.trim())
       return liste.filter((e) => {
         if (type && (e.type || "").trim() !== type) return false
-        if (q && !normaliser([e.titre, e.description, e.type].filter(Boolean).join(" ")).includes(q)) return false
+        if (q && !normaliser([e.titre, e.description, e.type, e.intervenant].filter(Boolean).join(" ")).includes(q)) return false
         if (l && !normaliser([e.lieu_nom, e.lieu_adresse].filter(Boolean).join(" ")).includes(l)) return false
         return true
       })
@@ -259,7 +259,7 @@ export default function EvenementsPage() {
                   type="search"
                   value={recherche}
                   onChange={(e) => setRecherche(e.target.value)}
-                  placeholder="Rechercher un titre, un thème…"
+                  placeholder="Rechercher un titre, un thème, un intervenant…"
                   className="min-w-0 flex-1 bg-transparent text-[15px] text-encre outline-none placeholder:text-discret"
                 />
               </label>

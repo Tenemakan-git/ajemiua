@@ -15,13 +15,14 @@ export interface NouveauMembre {
   prenom: string
   telephone: string
   filiere?: string
+  niveau?: string | null
   genre?: "M" | "F" | ""
   email?: string | null
   default_password?: string
   matricule?: string
 }
 
-export type ModificationMembre = Partial<Pick<User, "nom" | "prenom" | "telephone" | "filiere" | "genre" | "email" | "is_member">> & {
+export type ModificationMembre = Partial<Pick<User, "nom" | "prenom" | "telephone" | "filiere" | "niveau" | "genre" | "email" | "is_member">> & {
   roles_ids?: number[]
 }
 

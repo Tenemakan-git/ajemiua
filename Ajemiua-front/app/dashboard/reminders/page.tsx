@@ -3,7 +3,7 @@
 import { api } from "@/lib/api"
 import { ChoixSegmente } from "@/components/back-office/choix-segmente"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { MessageSquareQuote, Plus, SearchX } from "lucide-react"
+import { CalendarPlus, MessageSquareQuote, Plus, SearchX } from "lucide-react"
 import { ConfirmationSuppression, DeclencheurNouveau, useActionContenu, useSuppression } from "@/components/back-office/contenus/actions"
 import {
   CarteEditeur,
@@ -15,6 +15,7 @@ import {
 import { Bouton, Carte, Champ, CLASSE_ZONE_TEXTE, CLASSE_SAISIE, Onglets, Recherche, Vide } from "@/components/back-office/ui"
 import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
+import { formater, jourISO, majuscule } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import type { RappelIslamique } from "@/types"
 
@@ -26,7 +27,7 @@ const TYPES = [
   { valeur: HADITH, label: "Hadith", court: "Hadith" },
   { valeur: DOUA, label: "Doua", court: "Doua" },
 ]
-type Filtre = "tous" | typeof VERSET | typeof HADITH | typeof DOUA
+type Filtre = "calendrier" | "tour" | "passes"
 
 const nomCourt = (type: string) => TYPES.find((t) => t.valeur === type)?.court ?? type
 
@@ -36,7 +37,16 @@ function reference(type: string, rapporte?: string | null, source?: string | nul
   return source || ""
 }
 
+/** « Ven. 18 déc. » */
+const jourCourt = (iso: string) =>
+  majuscule(formater(`${iso}T12:00:00Z`, { weekday: "short", day: "numeric", month: "short" }))
+const jourLong = (iso: string) => formater(`${iso}T12:00:00Z`, { weekday: "long", day: "numeric", month: "long" })
+const lendemain = (iso: string) => jourISO(new Date(Date.parse(`${iso}T12:00:00Z`) + 86_400_000))
+
 interface Formulaire {
+  titre: string
+  date: string
+  heure: string
   type: string
   arabe: string
   traduction: string
@@ -44,8 +54,20 @@ interface Formulaire {
   source: string
 }
 
-const vierge = (): Formulaire => ({ type: VERSET, arabe: "", traduction: "", rapporte: "", source: "" })
+const vierge = (date = ""): Formulaire => ({
+  titre: "",
+  date,
+  heure: "",
+  type: VERSET,
+  arabe: "",
+  traduction: "",
+  rapporte: "",
+  source: "",
+})
 const depuis = (r: RappelIslamique): Formulaire => ({
+  titre: r.titre ?? "",
+  date: r.date_prevue ?? "",
+  heure: r.heure_notification ?? "",
   type: r.type || VERSET,
   arabe: r.contenu_arabe ?? "",
   traduction: r.traduction ?? "",
@@ -87,11 +109,14 @@ function ApercuRappel({ f }: { f: Formulaire }) {
 function EditeurRappel({
   rappel,
   cle,
+  dateParDefaut,
   onEnregistre,
   onSupprimer,
 }: {
   rappel: RappelIslamique | null
   cle: number
+  /** jour proposé pour un nouveau rappel (« Ajouter un jour ») */
+  dateParDefaut: string
   onEnregistre: (r: RappelIslamique) => void
   onSupprimer: (r: RappelIslamique) => void
 }) {
@@ -101,7 +126,7 @@ function EditeurRappel({
   const [erreurs, setErreurs] = useState<Partial<Record<keyof Formulaire, string>>>({})
 
   useEffect(() => {
-    setF(rappel ? depuis(rappel) : vierge())
+    setF(rappel ? depuis(rappel) : vierge(dateParDefaut))
     setErreurs({})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rappel?.id, cle])
@@ -120,10 +145,15 @@ function EditeurRappel({
     if (hadith && f.rapporte.trim().length > 50) e.rapporte = "50 caractères maximum."
     if (f.type === VERSET && !f.source.trim()) e.source = "Indique la sourate et le verset."
     if (!hadith && f.source.trim().length > 100) e.source = "100 caractères maximum."
+    if (f.titre.trim().length > 80) e.titre = "80 caractères maximum."
+    if (f.heure && !f.date) e.date = "Choisis le jour pour programmer l'heure."
     setErreurs(e)
     if (Object.keys(e).length) return
 
     const fd = new FormData()
+    fd.append("titre", f.titre.trim())
+    fd.append("date_prevue", f.date)
+    fd.append("heure_notification", f.date ? f.heure : "")
     fd.append("type", f.type)
     fd.append("contenu_arabe", f.arabe.trim())
     fd.append("traduction", f.traduction.trim())
@@ -150,7 +180,7 @@ function EditeurRappel({
   return (
     <>
       <CarteEditeur
-        titre={edition ? "Modifier le rappel" : "Nouveau rappel"}
+        titre={f.date ? `Rappel du ${jourLong(f.date)}` : edition ? "Modifier le rappel" : "Nouveau rappel"}
         cle={`${rappel?.id ?? "nouveau"}-${cle}`}
         className="flex-[999_1_520px]"
         lectureSeule={!modifiable}
@@ -176,6 +206,9 @@ function EditeurRappel({
           </>
         }
       >
+        <Champ label="Titre" erreur={erreurs.titre} aide="Par exemple : La patience">
+          {(id) => <input id={id} className={CLASSE_SAISIE} value={f.titre} maxLength={80} onChange={(e) => maj("titre", e.target.value)} />}
+        </Champ>
         <Champ label="Texte arabe" requis erreur={erreurs.arabe}>
           {(id) => (
             <textarea
@@ -218,8 +251,29 @@ function EditeurRappel({
             {(id) => <input id={id} className={CLASSE_SAISIE} value={f.source} onChange={(e) => maj("source", e.target.value)} />}
           </Champ>
         )}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3.5">
+          <Champ label="Afficher le" erreur={erreurs.date} aide="Vide : à tour de rôle, les jours sans rappel daté.">
+            {(id) => <input id={id} type="date" className={CLASSE_SAISIE} value={f.date} onChange={(e) => maj("date", e.target.value)} />}
+          </Champ>
+          <Champ label="Heure de la notification" aide="Vide : l'heure réglée dans Paramètres.">
+            {(id) => (
+              <input
+                id={id}
+                type="time"
+                className={CLASSE_SAISIE}
+                value={f.heure}
+                disabled={!f.date}
+                onChange={(e) => maj("heure", e.target.value)}
+              />
+            )}
+          </Champ>
+        </div>
         {!edition && (
-          <p className="text-[13px] text-gris">À la publication, les membres qui ont activé les notifications sont prévenus.</p>
+          <p className="text-[13px] text-gris">
+            {f.date && f.date !== jourISO(new Date())
+              ? "Les membres qui ont activé les notifications le recevront le jour prévu."
+              : "À la publication, les membres qui ont activé les notifications sont prévenus."}
+          </p>
         )}
       </CarteEditeur>
       <ApercuRappel f={f} />
@@ -237,27 +291,47 @@ export default function PageRappels() {
     [],
     [lecture],
   )
-  const [filtre, setFiltre] = useState<Filtre>("tous")
+  const [filtre, setFiltre] = useState<Filtre>("calendrier")
+  const [dateProposee, setDateProposee] = useState("")
   const [recherche, setRecherche] = useState("")
   const [selectionId, setSelectionId] = useState<number | null>(null)
   const [demande, setDemande] = useState(0)
 
   const selection = donnees.find((r) => r.id === selectionId) ?? null
-  const ouvrir = useCallback((id: number | null) => {
+  const ouvrir = useCallback((id: number | null, date = "") => {
     setSelectionId(id)
+    setDateProposee(date)
     setDemande((d) => d + 1)
   }, [])
   const nouveau = useCallback(() => ouvrir(null), [ouvrir])
 
-  const tries = useMemo(
-    () => [...donnees].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "") || b.id - a.id),
+  const aujourdhui = jourISO(new Date())
+  const calendrier = useMemo(
+    () => donnees.filter((r) => r.date_prevue && r.date_prevue >= aujourdhui).sort((a, b) => a.date_prevue!.localeCompare(b.date_prevue!)),
+    [donnees, aujourdhui],
+  )
+  const passes = useMemo(
+    () => donnees.filter((r) => r.date_prevue && r.date_prevue < aujourdhui).sort((a, b) => b.date_prevue!.localeCompare(a.date_prevue!)),
+    [donnees, aujourdhui],
+  )
+  const aTourDeRole = useMemo(
+    () => donnees.filter((r) => !r.date_prevue).sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "") || b.id - a.id),
     [donnees],
   )
-  const compte = (t: string) => tries.filter((r) => r.type === t).length
+  const dernierJour = calendrier.at(-1)?.date_prevue
+  // « Ajouter un jour » : le premier jour libre après le dernier rappel daté
+  const jourLibre = useMemo(() => {
+    const pris = new Set(calendrier.map((r) => r.date_prevue))
+    let j = aujourdhui
+    while (pris.has(j)) j = lendemain(j)
+    return j
+  }, [calendrier, aujourdhui])
   const q = recherche.trim().toLowerCase()
-  const visibles = tries
-    .filter((r) => filtre === "tous" || r.type === filtre)
-    .filter((r) => !q || `${r.traduction ?? ""} ${r.contenu_arabe ?? ""} ${r.source ?? ""} ${r.rapporter_par ?? ""}`.toLowerCase().includes(q))
+  const visibles = (filtre === "calendrier" ? calendrier : filtre === "passes" ? passes : aTourDeRole).filter(
+    (r) =>
+      !q ||
+      `${r.titre ?? ""} ${r.traduction ?? ""} ${r.contenu_arabe ?? ""} ${r.source ?? ""} ${r.rapporter_par ?? ""}`.toLowerCase().includes(q),
+  )
 
   const suppression = useSuppression<RappelIslamique>({
     supprimer: (cibles) => Promise.all(cibles.map((r) => api.rappels.supprimer(r.id))),
@@ -272,7 +346,7 @@ export default function PageRappels() {
     <PageContenus
       codeLecture="reminders:read"
       titre="Rappels"
-      sousTitre="L'accueil du site affiche chaque jour un rappel différent, à tour de rôle parmi ceux de cette liste."
+      sousTitre="Un rappel par jour, affiché sur l'accueil et envoyé en notification. Les jours sans rappel daté reprennent, à tour de rôle, ceux sans date."
       actions={
         can("reminders:create") && (
           <Bouton taille="sm" onClick={nouveau}>
@@ -291,12 +365,18 @@ export default function PageRappels() {
             actif={filtre}
             onChange={setFiltre}
             onglets={[
-              { cle: "tous", label: "Tous", nombre: tries.length },
-              { cle: VERSET, label: "Versets", nombre: compte(VERSET) },
-              { cle: HADITH, label: "Hadiths", nombre: compte(HADITH) },
-              { cle: DOUA, label: "Douas", nombre: compte(DOUA) },
+              { cle: "calendrier", label: "Calendrier", nombre: calendrier.length },
+              { cle: "tour", label: "À tour de rôle", nombre: aTourDeRole.length },
+              { cle: "passes", label: "Passés", nombre: passes.length },
             ]}
           />
+          {filtre === "calendrier" && (
+            <p className="text-[13px] text-gris">
+              {dernierJour
+                ? `Rien de prévu après le ${formater(`${dernierJour}T12:00:00Z`, { day: "numeric", month: "long" })}.`
+                : "Aucun jour programmé."}
+            </p>
+          )}
           <Recherche valeur={recherche} onChange={setRecherche} placeholder="Rechercher un rappel" />
           <EtatListe
             chargement={chargement}
@@ -305,7 +385,13 @@ export default function PageRappels() {
             estVide={visibles.length === 0}
             vide={
               <VideCompact icone={q ? SearchX : MessageSquareQuote}>
-                {q ? "Aucun rappel ne correspond à ta recherche." : "Aucun rappel pour le moment."}
+                {q
+                  ? "Aucun rappel ne correspond à ta recherche."
+                  : filtre === "calendrier"
+                    ? "Aucun rappel daté à venir."
+                    : filtre === "passes"
+                      ? "Aucun rappel passé."
+                      : "Aucun rappel sans date."}
               </VideCompact>
             }
           >
@@ -317,9 +403,15 @@ export default function PageRappels() {
                     key={r.id}
                     actif={r.id === selectionId}
                     onClick={() => ouvrir(r.id)}
-                    debut={<span className="w-16 flex-none text-[13px] font-bold text-surtitre">{nomCourt(r.type)}</span>}
+                    debut={
+                      <span className="w-[74px] flex-none text-[13px] font-bold text-surtitre">
+                        {r.date_prevue ? jourCourt(r.date_prevue) : nomCourt(r.type)}
+                      </span>
+                    }
                     titre={
-                      r.traduction?.trim() ? (
+                      r.titre?.trim() ? (
+                        r.titre
+                      ) : r.traduction?.trim() ? (
                         r.traduction
                       ) : (
                         <span dir="rtl" lang="ar" className="block font-arabic text-lg font-normal">
@@ -327,18 +419,33 @@ export default function PageRappels() {
                         </span>
                       )
                     }
-                    meta={ref ? <span>{ref}</span> : undefined}
+                    meta={
+                      ref || r.date_prevue ? (
+                        <span>
+                          {[ref, r.date_prevue && r.date_prevue >= aujourdhui ? `Programmé${r.heure_notification ? ` · ${r.heure_notification}` : ""}` : ""]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      ) : undefined
+                    }
                   />
                 )
               })}
             </ul>
           </EtatListe>
+          {filtre === "calendrier" && can("reminders:create") && (
+            <Bouton variante="discret" taille="sm" className="self-start" onClick={() => ouvrir(null, jourLibre)}>
+              <CalendarPlus className="size-[17px]" strokeWidth={1.9} aria-hidden="true" />
+              Ajouter un jour
+            </Bouton>
+          )}
         </Carte>
 
         <div className="flex min-w-0 flex-[999_1_560px] flex-wrap items-start gap-5">
           <EditeurRappel
             rappel={selection}
             cle={demande}
+            dateParDefaut={dateProposee}
             onSupprimer={suppression.demander}
             onEnregistre={(r) => {
               setSelectionId(r.id)

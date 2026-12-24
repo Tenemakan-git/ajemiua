@@ -162,7 +162,7 @@ export default function DevenirMembre() {
             {erreur && <MessageErreur>{erreur}</MessageErreur>}
             <div className="grid gap-4 sm:grid-cols-2">
               {saisie("nom", { autoComplete: "family-name", maxLength: 15 }, "Nom")}
-              {saisie("prenom", { autoComplete: "given-name", maxLength: 15 }, "Prénom")}
+              {saisie("prenom", { autoComplete: "given-name", maxLength: 15 }, "Prénoms")}
               {saisie("telephone", { type: "tel", autoComplete: "tel", maxLength: 25, placeholder: "07 00 00 00 00" }, "Téléphone")}
               {saisie("email", { type: "email", autoComplete: "email", maxLength: 254 }, "E-mail (facultatif)", false)}
               <Champ label="Filière" requis erreur={erreurs.filiere}>

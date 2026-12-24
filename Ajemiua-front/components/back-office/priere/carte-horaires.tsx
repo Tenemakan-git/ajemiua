@@ -2,7 +2,7 @@
 
 import { api, type HorairesSaisis } from "@/lib/api"
 import { useEffect, useMemo, useState } from "react"
-import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react"
+import { Calculator, CalendarClock, Pencil, Plus, Trash2 } from "lucide-react"
 import {
   Bouton,
   BoutonIcone,
@@ -24,7 +24,8 @@ import { useChargement } from "@/hooks/use-chargement"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
 import { FUSEAU, dateCourte, jourISO } from "@/lib/dates"
-import { PRIERES } from "@/lib/prayer/horaires"
+import { calculerHoraires, METHODES_CALCUL, PRIERES, type MethodeCalcul } from "@/lib/prayer/horaires"
+import { ChoixSegmente } from "@/components/back-office/choix-segmente"
 import { cn } from "@/lib/utils"
 import type { PrayerTimeConfig } from "@/types"
 
@@ -54,6 +55,7 @@ function saisieDepuis(g: PrayerTimeConfig): HorairesSaisis {
     isha_iqama: hhmm(g.isha_iqama),
     jumua: hhmm(g.jumua),
     adhan_prieres: g.adhan_prieres ?? TOUTES,
+    methode_calcul: g.methode_calcul ?? "mwl",
     is_active: Boolean(g.is_active),
   }
 }
@@ -78,6 +80,7 @@ function saisieNouvelle(reference?: PrayerTimeConfig): HorairesSaisis {
     isha_iqama: base?.isha_iqama ?? "",
     jumua: base?.jumua ?? "",
     adhan_prieres: base?.adhan_prieres ?? TOUTES,
+    methode_calcul: base?.methode_calcul ?? "mwl",
     is_active: true,
   }
 }
@@ -372,6 +375,32 @@ export function CarteHoraires() {
           <p className="-mt-2 text-[13px] text-gris">
             L&apos;iqama et le Jumu&apos;a sont facultatifs. Une prière « silencieuse » s&apos;affiche sur le site sans jouer l&apos;adhan.
           </p>
+
+          {modifiable && (
+            <div className="flex flex-wrap items-end gap-3">
+              <ChoixSegmente
+                legende="Méthode de calcul"
+                valeur={saisie.methode_calcul ?? "mwl"}
+                onChange={(v) => changer("methode_calcul", v)}
+                options={Object.entries(METHODES_CALCUL).map(([valeur, m]) => ({ valeur, label: m.label }))}
+              />
+              <Bouton
+                variante="discret"
+                taille="sm"
+                onClick={() => {
+                  const calcul = calculerHoraires(
+                    new Date(`${saisie.effective_date || jourISO(new Date())}T12:00:00Z`),
+                    (saisie.methode_calcul ?? "mwl") as MethodeCalcul,
+                  )
+                  for (const p of PRIERES) changer(p.cle, calcul[p.cle])
+                  toast({ title: "Heures de l'adhan calculées", description: "Vérifie-les avant d'enregistrer : l'écart peut atteindre deux minutes." })
+                }}
+              >
+                <Calculator className="size-[17px]" strokeWidth={1.9} aria-hidden="true" />
+                Calculer les heures
+              </Bouton>
+            </div>
+          )}
 
           <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-4">
             <Champ label="Applicable à partir du" requis>
