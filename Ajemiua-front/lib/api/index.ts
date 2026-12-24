@@ -45,7 +45,7 @@ export const api = {
 }
 
 export { destinationApresConnexion, type ModificationProfil } from "./auth"
-export { API_BASE_URL, http, requete, urlApi } from "./client"
+export { API_BASE_URL, MODE_DEMO, http, requete, urlApi } from "./client"
 export { ErreurApi, messageErreur } from "./erreurs"
 export { urlMedia } from "./media"
 export type { Identifiants, ModificationMembre, NouveauMembre, ResultatImport } from "./membres"

@@ -109,6 +109,14 @@ PWA_DEV=1 pnpm dev                                         # tester le service w
 
 La configuration Firebase Web et la clé VAPID sont dans `public/firebase-config.js` (fichier statique).
 
+## Mode démo du front (sans back)
+
+`NEXT_PUBLIC_DEMO=1` remplace l'API par un faux serveur dans le navigateur (`lib/api/demo/`, chargé seulement dans ce mode) : site public, Mon espace et bureau marchent avec des données fictives, et les modifications restent dans le `localStorage` du navigateur (« Réinitialiser la démo » sur la page de connexion). Aucun appel réseau vers l'API.
+
+- Comptes : `AJM-IUA-24-0001` (bureau, tous les droits) et `AJM-IUA-25-0042` (membre), mot de passe `Demo2026` (`lib/api/demo/comptes.ts`), affichés sur la page de connexion.
+- Sur Vercel : variable `NEXT_PUBLIC_DEMO` = `1` dans l'environnement **Preview** seulement, puis redéployer (la variable est lue au build). Jamais en Production.
+- Limites : les notifications push et l'import Excel/CSV renvoient « indisponible en mode démo » ; les photos envoyées ne s'affichent que jusqu'au rechargement de la page ; les PDF joints ne sont pas gardés ; « déconnecter tout le monde » est simulé.
+
 ## Hébergement (décision du 17/12/2026)
 
 - **Backend** : API NestJS (`Ajemiua-back-nest/`) et PostgreSQL sur le **VPS Coolify** (voir plus haut). Railway est abandonné : on ne s'en occupe plus.

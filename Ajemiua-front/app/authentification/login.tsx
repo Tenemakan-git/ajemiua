@@ -10,6 +10,7 @@ import { CadreConnexion, LogoConnexion } from "@/components/back-office/connexio
 import { ChampMotDePasse } from "@/components/back-office/connexion/champ-mot-de-passe"
 import { useAuth } from "@/contexts/AuthContext"
 import { useParametresPublics } from "@/hooks/use-contact"
+import { ComptesDemo } from "@/components/demo/demo"
 
 /** Messages de l'API ramenés à des phrases claires */
 function messageErreur(err: unknown): string {
@@ -71,6 +72,14 @@ export default function LoginPage() {
               bureau, l&apos;espace d&apos;administration.
             </p>
           </div>
+
+          <ComptesDemo
+            onChoisir={(m, p) => {
+              setMatricule(m)
+              setMotDePasse(p)
+              setErreur(null)
+            }}
+          />
 
           {erreur && <MessageErreur>{erreur}</MessageErreur>}
 

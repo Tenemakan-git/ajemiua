@@ -5,6 +5,8 @@ import { Analytics } from "@vercel/analytics/next"
 import { Suspense } from "react"
 import { AuthProvider } from "@/contexts/AuthContext"
 import { Toaster } from "@/components/ui/toaster"
+import { PastilleDemo } from "@/components/demo/demo"
+import { MODE_DEMO } from "@/lib/api/client"
 import { PushProvider } from "@/lib/push/push-provider"
 import { PushPermissionPrompt } from "@/lib/push/push-permission-prompt"
 import { ServiceWorkerRegistrar } from "@/lib/push/service-worker-registrar"
@@ -86,7 +88,8 @@ export default function RootLayout({
         <AuthProvider>
           <Suspense fallback={null}>{children}</Suspense>
           {enableVercelAnalytics ? <Analytics /> : null}
-          <PushPermissionPrompt />
+          {!MODE_DEMO && <PushPermissionPrompt />}
+          <PastilleDemo />
           <ServiceWorkerRegistrar />
           <AdhanAudioTrigger />
           <PushProvider />

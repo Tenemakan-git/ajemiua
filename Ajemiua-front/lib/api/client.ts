@@ -12,6 +12,12 @@ import { jetons } from "./jetons"
 import { API_BASE_URL } from "@/configs/config"
 export { API_BASE_URL }
 
+/**
+ * Mode démo (NEXT_PUBLIC_DEMO=1) : aucun appel réseau, un faux serveur (lib/api/demo) répond avec
+ * des données fictives gardées dans le navigateur. Sans la variable, ce code n'est jamais chargé.
+ */
+export const MODE_DEMO = process.env.NEXT_PUBLIC_DEMO === "1"
+
 /** Quand joindre le jeton : `si-connecte` (défaut), `oui` (obligatoire), `non` (lecture publique) */
 export type Authentification = "si-connecte" | "oui" | "non"
 
@@ -46,6 +52,7 @@ let rafraichissement: Promise<string | null> | null = null
 
 /** Échange le jeton de rafraîchissement contre un nouveau jeton d'accès (un seul appel à la fois). */
 export function rafraichirJeton(): Promise<string | null> {
+  if (MODE_DEMO) return Promise.resolve(jetons.acces())
   if (!rafraichissement) {
     rafraichissement = (async () => {
       const refresh = jetons.rafraichissement()
@@ -82,6 +89,10 @@ function sessionExpiree() {
 /* ------------------------------------------------------------------ requête */
 
 export async function requete<T = unknown>(chemin: string, options: OptionsRequete = {}): Promise<T> {
+  if (MODE_DEMO) {
+    const { repondre } = await import("./demo/serveur")
+    return repondre<T>(chemin, options)
+  }
   const { methode = "GET", corps, params, auth = "si-connecte", entetes, messageParDefaut, init } = options
   const multipart = typeof FormData !== "undefined" && corps instanceof FormData
 
